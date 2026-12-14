@@ -15,7 +15,7 @@ namespace XipHub.XipSign.Sdk.Tests;
 // machine's alone, sends the key only there, names itself and the version it is made from, follows
 // no redirect, uses no proxy over http, sends each call once, stops a call at its time, its answer's
 // body read in it, refuses an id that would make its path another route's, reads a refusal in the
-// API's words and keeps the headers it came with.
+// API's words, the versions it names among them, and keeps the headers it came with.
 public class ClientSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -295,6 +295,25 @@ public class ClientSpecs
         Assert.Equal("30", Assert.Single(thrown.Headers["retry-after"]));
     }
 
+    // A refusal of the version asked for names the versions the API takes, and a refusal prints as it
+    // came, a member it left out left out.
+    [Fact]
+    public async Task ARefusalNamesTheVersionsTheApiTakesWhereItGivesThem()
+    {
+        var versions = Refusal.Replace("\"unauthorized\"", "\"version_invalid\"")
+            .Replace("\"request_id\"", "\"valid_versions\":[\"" + ApiVersion.Value + "\"],\"request_id\"");
+
+        var named = await Assert.ThrowsAsync<ApiException>(
+            () => new StandIn(400, versions).Client().GetEnvelopeAsync(Id, Cancel));
+        var unnamed = await Assert.ThrowsAsync<ApiException>(
+            () => new StandIn(401, Refusal).Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal(new[] { ApiVersion.Value }, named.Refusal().ValidVersions);
+        Assert.Contains(ApiVersion.Value, named.Refusal().ToJson());
+        Assert.Null(unnamed.Refusal().ValidVersions);
+        Assert.DoesNotContain("valid_versions", unnamed.Refusal().ToJson());
+    }
+
     [Fact]
     public async Task AnAnswerThatIsNoRefusalLeavesNothingButItsStatus()
     {
@@ -312,6 +331,10 @@ public class ClientSpecs
             // A refusal's shape with values of other kinds, which Json.NET would read as strings.
             "{\"error\":{\"code\":1,\"message\":true,\"request_id\":5}}",
             Refusal.Replace("\"" + Id + "\"", "5"),
+            // A refusal's shape with null where the document takes none: a member it may leave out,
+            // and an item of that member's list.
+            Refusal.Replace("\"request_id\"", "\"valid_versions\":null,\"request_id\""),
+            Refusal.Replace("\"request_id\"", "\"valid_versions\":[null],\"request_id\""),
         };
         foreach (var status in new[] { 301, 307, 400, 401, 404, 429, 500, 502, 503 })
         {

@@ -45,7 +45,7 @@ namespace XipHub.XipSign.Sdk.Model
         }
 
         [DataMember(Name = "data", IsRequired = true, EmitDefaultValue = true)]
-        [JsonProperty(Required = Required.Always)]
+        [JsonProperty(Required = Required.Always, ItemConverterType = typeof(XipHub.XipSign.Sdk.NoNullItems))]
         public List<EnvelopePageDataInner> Data { get; set; }
 
         [DataMember(Name = "has_more", IsRequired = true, EmitDefaultValue = true)]

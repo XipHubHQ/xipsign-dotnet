@@ -83,11 +83,11 @@ namespace XipHub.XipSign.Sdk.Model
         public DateTimeOffset ExpiresAt { get; set; }
 
         [DataMember(Name = "documents", IsRequired = true, EmitDefaultValue = true)]
-        [JsonProperty(Required = Required.Always)]
+        [JsonProperty(Required = Required.Always, ItemConverterType = typeof(XipHub.XipSign.Sdk.NoNullItems))]
         public List<EnvelopeCreatedDocumentsInner> Documents { get; set; }
 
         [DataMember(Name = "recipients", IsRequired = true, EmitDefaultValue = true)]
-        [JsonProperty(Required = Required.Always)]
+        [JsonProperty(Required = Required.Always, ItemConverterType = typeof(XipHub.XipSign.Sdk.NoNullItems))]
         public List<EnvelopeCreatedRecipientsInner> Recipients { get; set; }
 
         [JsonExtensionData]

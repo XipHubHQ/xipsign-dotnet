@@ -14,7 +14,7 @@ namespace XipHub.XipSign.Sdk.Tests;
 // other SDKs are held to, read as they are: each is taken, answering its event, or refused for its
 // reason. The client's own VerifyWebhook checks against now, with the tolerance given or Standard
 // Webhooks' five minutes, and reads the event as an answer is read, each value only of its member's
-// kind.
+// kind and no list's item null.
 public class WebhookSpecs
 {
     // The document's example of the event a completed envelope posts.
@@ -127,6 +127,24 @@ public class WebhookSpecs
         var secret = Secret();
         var parsed = (JObject)Contract.Parsed(Body);
         parsed.SelectToken(member).Replace(Contract.Parsed(json));
+        var body = parsed.ToString();
+
+        var refused = Assert.Throws<WebhookVerificationException>(
+            () => XipSignClient.VerifyWebhook(body, SignedNow(secret, body), secret));
+
+        Assert.Equal(WebhookVerificationReason.BodyInvalid, refused.Reason);
+    }
+
+    // An event is read as the API's answers are: a list holding a null item leaves a body that can't
+    // be read.
+    [Theory]
+    [InlineData("data.recipients")]
+    [InlineData("data.documents")]
+    public void AnEventWhoseListHoldsANullItemIsRefused(string list)
+    {
+        var secret = Secret();
+        var parsed = (JObject)Contract.Parsed(Body);
+        ((JArray)parsed.SelectToken(list)).Add(JValue.CreateNull());
         var body = parsed.ToString();
 
         var refused = Assert.Throws<WebhookVerificationException>(

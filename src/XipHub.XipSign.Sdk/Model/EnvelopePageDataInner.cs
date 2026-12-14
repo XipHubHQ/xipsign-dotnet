@@ -86,11 +86,11 @@ namespace XipHub.XipSign.Sdk.Model
         public string Status { get; set; }
 
         [DataMember(Name = "recipients", IsRequired = true, EmitDefaultValue = true)]
-        [JsonProperty(Required = Required.Always)]
+        [JsonProperty(Required = Required.Always, ItemConverterType = typeof(XipHub.XipSign.Sdk.NoNullItems))]
         public List<string> Recipients { get; set; }
 
         [DataMember(Name = "waiting_on", IsRequired = true, EmitDefaultValue = true)]
-        [JsonProperty(Required = Required.Always)]
+        [JsonProperty(Required = Required.Always, ItemConverterType = typeof(XipHub.XipSign.Sdk.NoNullItems))]
         public List<string> WaitingOn { get; set; }
 
         [DataMember(Name = "declined_by", IsRequired = true, EmitDefaultValue = true)]

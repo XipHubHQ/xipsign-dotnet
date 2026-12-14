@@ -6,12 +6,13 @@
 # sends each call once, with no retry policy, leaves an untyped time the string it came as, keeps
 # the reader's own error out of what a call throws, keeps an address that is its own credential out
 # of what a model prints, sends a field's value only where it is given, has a call refuse an id that
-# would make its path another route's, reads a required member of an answer as present
-# (scripts/answers.jq, scripts/required.awk), cuts the generator's other checks of what the API
-# answers itself (scripts/checks.awk), has Multimap say what it doesn't support, has the generated
-# client's other refusals and its timeout say what happened and no more, writes the comments'
-# characters back and cuts what they say that says nothing of the SDK (scripts/comments.awk), and
-# writes ApiVersion.cs from the document's info.version and server.
+# would make its path another route's, reads a required member of an answer as present and a member
+# or a list's item as null only where the document lets it be (scripts/answers.jq,
+# scripts/required.awk), cuts the generator's other checks of what the API answers itself
+# (scripts/checks.awk), has Multimap say what it doesn't support, has the generated client's
+# other refusals and its timeout say what happened and no more, writes the comments' characters
+# back and cuts what they say that says nothing of the SDK (scripts/comments.awk), and writes
+# ApiVersion.cs from the document's info.version and server.
 # Nothing it writes is edited by hand. XipSignClient.cs and the SDK's other own files are left as
 # they are. The generator is openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names
 # one, that jar run by java. Nothing is fetched.
@@ -250,10 +251,13 @@ replace "$sources/Client/Configuration.cs" \
 '                            throw new InvalidOperationException($"The variable `{variable.Key}` in the server URL has invalid value #{inputVariables[variable.Key]}.");' \
   "have the refusal of a server's variable say what happened alone"
 
-# The API sends some required members as null, such as an unsealed envelope's sealed_copy and a last
-# page's next_cursor, which scripts/answers.jq lists from the document: Newtonsoft reads each as
-# present and maybe null, as the generator's IsRequired has it, and no constructor refuses its null.
-# Every other required member of an answer is read as present and not null.
+# Each member of an answer is read as the API sends it, which scripts/answers.jq lists from the
+# document. The API sends some required members as null, such as an unsealed envelope's sealed_copy
+# and a last page's next_cursor: Newtonsoft reads each as present and maybe null, as the generator's
+# IsRequired has it, and no constructor refuses its null. Every other required member is read as
+# present and not null, a member the API may leave out and never sends as null, such as a refusal's
+# valid_versions, as absent or not null, and an item of a list as null only where the document lets
+# it be (NoNullItems).
 renamed=$(awk '
   /^inlineSchemaNameMappings:$/ { inside = 1; next }
   inside && /^  [A-Za-z0-9_]+: [A-Za-z0-9_]+$/ { split(substr($0, 3), pair, ": "); printf "%s\"%s\": \"%s\"", (n++ ? ", " : ""), pair[1], pair[2]; next }
@@ -269,15 +273,26 @@ while IFS= read -r name; do
     exit 1
   fi
   nullable=$(awk -F '\t' -v name="$name" '$1 == "null" && $2 == name { printf "%s ", $3 }' "$work/answers")
-  if ! NAME="$name" NULLABLE="$nullable" COUNTS="$work/required" awk -f scripts/required.awk "$model" "$model" > "$work/model"; then
+  optional=$(awk -F '\t' -v name="$name" '$1 == "optional" && $2 == name { printf "%s ", $3 }' "$work/answers")
+  items=$(awk -F '\t' -v name="$name" '$1 == "items" && $2 == name { printf "%s ", $3 }' "$work/answers")
+  if ! NAME="$name" NULLABLE="$nullable" OPTIONAL="$optional" ITEMS="$items" COUNTS="$work/required" \
+    awk -f scripts/required.awk "$model" "$model" > "$work/model"; then
     echo "$model isn't the schema $name as scripts/answers.jq reads it: see how the generator wrote it." >&2
     exit 1
   fi
   cat "$work/model" > "$model"
 done < "$work/answered"
 listed=$(grep -c '^null' "$work/answers" || true)
-if ! awk -v listed="$listed" '{ found += $1; cut += $2; held += $3 } END { exit !(found == listed && listed > 0 && cut > 0 && held > 0) }' "$work/required"; then
-  echo "scripts/required.awk didn't find each member the document lets be null: see how the generator wrote the answers." >&2
+optionals_listed=$(grep -c '^optional' "$work/answers" || true)
+lists_listed=$(grep -c '^items' "$work/answers" || true)
+if ! awk -v listed="$listed" -v optional="$optionals_listed" -v items="$lists_listed" '
+    { found += $1; cut += $2; held += $3; optionals += $4; optionalsHeld += $5; lists += $6; listsHeld += $7 }
+    END {
+      exit !(found == listed && listed > 0 && cut > 0 && held > 0 &&
+        optionals == optional && optionalsHeld == optional && lists == items && listsHeld == items && items > 0)
+    }
+  ' "$work/required"; then
+  echo "scripts/required.awk didn't find each member the document lets be null or leave out, or each list: see how the generator wrote the answers." >&2
   exit 1
 fi
 

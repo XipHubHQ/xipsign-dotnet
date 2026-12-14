@@ -71,6 +71,7 @@ namespace XipHub.XipSign.Sdk.Model
         public string RequestId { get; set; }
 
         [DataMember(Name = "valid_versions", EmitDefaultValue = false)]
+        [JsonProperty(Required = Required.DisallowNull, DefaultValueHandling = DefaultValueHandling.Ignore, ItemConverterType = typeof(XipHub.XipSign.Sdk.NoNullItems))]
         public List<string> ValidVersions { get; set; }
 
         [JsonExtensionData]

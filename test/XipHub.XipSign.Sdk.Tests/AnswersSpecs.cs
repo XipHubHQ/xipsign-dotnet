@@ -11,10 +11,11 @@ using XipHub.XipSign.Sdk.Model;
 namespace XipHub.XipSign.Sdk.Tests;
 
 // What is sent and what is read: a member the document says may be null is read as null, one an
-// answer can't be without is refused where it is missing or null, a value is read only from JSON of
-// its member's kind, a time only in RFC 3339's form, an answer that has gained a member or a value is
-// still read, a field's value is sent only where it is given, an address that is its own credential
-// isn't printed, and an answer that can't be read is quoted by no error.
+// answer can't be without is refused where it is missing or null, as is a list holding a null item,
+// a value is read only from JSON of its member's kind, a time only in RFC 3339's form, an answer that
+// has gained a member or a value is still read, a field's value is sent only where it is given, an
+// address that is its own credential isn't printed, and an answer that can't be read is quoted by no
+// error.
 public class AnswersSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -120,6 +121,33 @@ public class AnswersSpecs
         var thrown = await Assert.ThrowsAsync<ApiException>(() => Read(body));
 
         Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+    }
+
+    // No list an answer holds takes a null item, as the document has it, nor JavaScript's undefined,
+    // which Json.NET reads as one: the list by its path in an operation's example, and the item put
+    // at its end.
+    [Theory]
+    [InlineData("getEnvelope", "recipients", "null")]
+    [InlineData("getEnvelope", "documents", "null")]
+    [InlineData("createEnvelope", "recipients", "null")]
+    [InlineData("createEnvelope", "documents", "null")]
+    [InlineData("listEnvelopes", "data", "null")]
+    [InlineData("listEnvelopes", "data[0].recipients", "null")]
+    [InlineData("listEnvelopes", "data[0].waiting_on", "null")]
+    [InlineData("getEnvelope", "recipients", "undefined")]
+    [InlineData("listEnvelopes", "data[0].waiting_on", "undefined")]
+    public async Task AListHoldingANullItemIsAnError(string operationId, string list, string item)
+    {
+        var body = Example(operationId);
+        ((JArray)body.SelectToken(list)).Add(Contract.Parsed(item));
+        var request = Contract.Load().Operations.Single(operation => operation.Id == operationId).RequestExample;
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(
+            () => ContractSpecs.Calls[operationId](Answering(operationId, body).Client(), request));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Null(thrown.ErrorContent);
+        Assert.Null(thrown.InnerException);
     }
 
     // A value of another kind than its member's, which Json.NET would read as the member's: an

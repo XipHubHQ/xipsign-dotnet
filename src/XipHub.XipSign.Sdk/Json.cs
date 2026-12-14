@@ -10,8 +10,9 @@ namespace XipHub.XipSign.Sdk
     // from the host app's JsonConvert.DefaultSettings, whose date format would write a time the API
     // refuses and whose handling of members would refuse an answer that gains one. The generated
     // client reads each answer and writes each body here, and the SDK's own code reads a refusal or
-    // an event here, by the model's members, a value only of its own kind (StrictValues) and a
-    // string that looks like a time staying the string it came as.
+    // an event here, by the model's members, a list's item null only where the API's document
+    // lets it be (NoNullItems), a value only of its own kind (StrictValues) and a string that looks
+    // like a time staying the string it came as.
     internal static class Json
     {
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
@@ -19,6 +20,12 @@ namespace XipHub.XipSign.Sdk
             DateParseHandling = DateParseHandling.None,
             Converters = { new StrictValues() },
         };
+
+        // What a converter throws for a value its member or its list doesn't take. The words are
+        // the call's, since a value refused leaves an answer that can't be read; no caller sees
+        // them, as the SDK reads each answer, refusal and event as nothing where it fails.
+        internal static JsonSerializationException Refused() =>
+            new JsonSerializationException(Messages.AnswerUnreadable);
 
         // The model text holds, or null where it holds none.
         internal static T Read<T>(string text)

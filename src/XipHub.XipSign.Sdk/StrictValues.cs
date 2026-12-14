@@ -35,8 +35,9 @@ namespace XipHub.XipSign.Sdk
             var value = reader.Value;
             switch (reader.TokenType)
             {
-                // A null is read where the type takes one, a string or a nullable value: whether the
-                // member may be null is the model's to say.
+                // A null is read where the type takes one, a string or a nullable value: whether a
+                // member may be null is the model's to say, and an item of a list its list's
+                // (NoNullItems).
                 case JsonToken.Null when !objectType.IsValueType || type != objectType:
                     return null;
                 case JsonToken.String when type == typeof(string):
@@ -51,7 +52,7 @@ namespace XipHub.XipSign.Sdk
                     && small >= int.MinValue && small <= int.MaxValue:
                     return (int)small;
                 default:
-                    throw Refused();
+                    throw Json.Refused();
             }
         }
 
@@ -67,7 +68,7 @@ namespace XipHub.XipSign.Sdk
             var parts = Instant.Match(text);
             if (!parts.Success)
             {
-                throw Refused();
+                throw Json.Refused();
             }
             int Part(int group) => int.Parse(parts.Groups[group].Value, NumberStyles.None, CultureInfo.InvariantCulture);
             var offset = TimeSpan.Zero;
@@ -75,7 +76,7 @@ namespace XipHub.XipSign.Sdk
             {
                 if (Part(10) > 59)
                 {
-                    throw Refused();
+                    throw Json.Refused();
                 }
                 offset = new TimeSpan(Part(9), Part(10), 0);
                 if (parts.Groups[8].Value == "-")
@@ -96,13 +97,8 @@ namespace XipHub.XipSign.Sdk
             }
             catch (ArgumentException)
             {
-                throw Refused();
+                throw Json.Refused();
             }
         }
-
-        // The words are the call's, since a value refused leaves an answer that can't be read; no
-        // caller sees them, as the SDK reads each answer, refusal and event as nothing where it fails.
-        private static JsonSerializationException Refused() =>
-            new JsonSerializationException(Messages.AnswerUnreadable);
     }
 }
