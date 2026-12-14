@@ -13,8 +13,8 @@ namespace XipHub.XipSign.Sdk.Tests;
 
 // The client: it starts only with a key a header can carry, calls https addresses and this
 // machine's alone, sends the key only there, names itself and the version it is made from, follows
-// no redirect, stops a call at its time, refuses an id that would make its path another route's and
-// reads a refusal in the API's words.
+// no redirect, uses no proxy over http, stops a call at its time, refuses an id that would make its
+// path another route's and reads a refusal in the API's words.
 public class ClientSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -131,6 +131,27 @@ public class ClientSpecs
         });
 
         Assert.False(configured.AllowAutoRedirect);
+    }
+
+    // A proxy over http would be handed the key in the clear; over https it carries only the tunnel.
+    [Theory]
+    [InlineData("http://localhost:8080", false)]
+    [InlineData("http://127.0.0.1:3000", false)]
+    [InlineData("http://[::1]:3000", false)]
+    [InlineData("https://api.example.com", true)]
+    [InlineData(null, true)]
+    public void OverHttpNoProxyIsUsedWhateverTheHandlerIsToldAndOverHttpsItsProxyIsKept(string baseUrl, bool proxied)
+    {
+        HttpClientHandler configured = null;
+
+        using var client = new XipSignClient(StandIn.Key, baseUrl, configure: handler =>
+        {
+            handler.UseProxy = true;
+            handler.Proxy = new WebProxy("http://127.0.0.1:9");
+            configured = handler;
+        });
+
+        Assert.Equal(proxied, configured.UseProxy);
     }
 
     [Theory]

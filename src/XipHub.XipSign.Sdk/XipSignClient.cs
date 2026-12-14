@@ -29,7 +29,7 @@ namespace XipHub.XipSign.Sdk
         /// <param name="timeout">How long a call waits for its answer: 90 seconds unless you say.</param>
         /// <param name="configure">
         /// Sets your proxy or certificates on the handler that sends each call. No redirect is
-        /// followed.
+        /// followed, and over http no proxy is used.
         /// </param>
         /// <exception cref="ArgumentException">
         /// No key a request can carry is given, or the base URL is not https.
@@ -39,13 +39,18 @@ namespace XipHub.XipSign.Sdk
             string baseUrl = null,
             TimeSpan? timeout = null,
             Action<HttpClientHandler> configure = null)
-            : this(apiKey, baseUrl, timeout, Sender(configure))
+            : this(Address(baseUrl ?? Origins.Production), apiKey, timeout, configure)
         {
         }
 
         // The specs' way in, with a stand-in for the network.
         internal XipSignClient(string apiKey, string baseUrl, TimeSpan? timeout, HttpMessageHandler sender)
             : this(Address(baseUrl ?? Origins.Production), apiKey, timeout ?? Config.Timeout, sender)
+        {
+        }
+
+        private XipSignClient(Uri address, string apiKey, TimeSpan? timeout, Action<HttpClientHandler> configure)
+            : this(address, apiKey, timeout ?? Config.Timeout, Sender(address, configure))
         {
         }
 
@@ -125,11 +130,20 @@ namespace XipHub.XipSign.Sdk
             return status >= 200 && status < 300 ? null : Refusals.Thrown(method, response);
         }
 
-        private static HttpClientHandler Sender(Action<HttpClientHandler> configure)
+        // The handler that sends each call, as the caller sets it, then made to follow no redirect
+        // and, over http, to use no proxy: a proxy, the caller's, the host app's
+        // HttpClient.DefaultProxy or one the environment names, would be handed the key in the
+        // clear, since .NET passes this machine's addresses to it too. Over https a proxy carries
+        // only the encrypted tunnel.
+        private static HttpClientHandler Sender(Uri address, Action<HttpClientHandler> configure)
         {
             var handler = new HttpClientHandler();
             configure?.Invoke(handler);
             handler.AllowAutoRedirect = false;
+            if (address.Scheme == Uri.UriSchemeHttp)
+            {
+                handler.UseProxy = false;
+            }
             return handler;
         }
 
