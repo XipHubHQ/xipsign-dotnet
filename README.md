@@ -44,7 +44,7 @@ class Program
 ```
 
 Each method of `XipSignClient` is an operation of the API, named by its operation id, with an
-`Async` form, and answers the result or throws an `ApiException`.
+`Async` form, and answers the result or throws an `ApiException` for any other answer.
 
 ## Verify a webhook
 
