@@ -2,6 +2,7 @@
 # Makes the SDK from openapi.json, the API's document: scripts/sdk-document.jq writes the document
 # it is generated from, openapi-generator 7.17.0 generates the client from that with
 # openapi-generator.yaml and templates/, and this script holds an answer it can't read to one error,
+# reads and writes JSON by the client's settings alone, each value only from JSON of its own kind,
 # leaves an untyped time the string it came as, keeps the reader's own error out of what a call
 # throws, keeps an address that is its own credential out of what a model prints, sends a field's
 # value only where it is given, has a call refuse an id that would make its path another route's,
@@ -81,7 +82,9 @@ replace() {
 
 # The generator reads a successful answer that is empty or null as nothing at all, and for one it
 # can't read throws the JSON library's words, which may quote the answer, under status 500. Each is
-# one error instead, with the answer's status and nothing of the answer.
+# one error instead, with the answer's status and nothing of the answer. The answer is read by the
+# client's settings alone (Json.Read), where JsonConvert would start from the host app's
+# JsonConvert.DefaultSettings.
 replace "$sources/Client/ApiClient.cs" \
 '            // at this point, it must be a model (json)
             try
@@ -96,7 +99,7 @@ replace "$sources/Client/ApiClient.cs" \
             object answer = null;
             try
             {
-                answer = JsonConvert.DeserializeObject(await response.Content.ReadAsStringAsync().ConfigureAwait(false), type, _serializerSettings);
+                answer = XipHub.XipSign.Sdk.Json.Read(await response.Content.ReadAsStringAsync().ConfigureAwait(false), type, _serializerSettings);
             }
             catch (Exception)
             {
@@ -105,15 +108,23 @@ replace "$sources/Client/ApiClient.cs" \
             return answer ?? throw new ApiException((int)response.StatusCode, XipHub.XipSign.Sdk.Messages.AnswerUnreadable);' \
   "hold an unreadable answer to one error"
 
+# A body is written by the client's settings alone (Json.Write), as its answer is read.
+replace "$sources/Client/ApiClient.cs" \
+'                return JsonConvert.SerializeObject(obj, _serializerSettings);' \
+'                return XipHub.XipSign.Sdk.Json.Write(obj, _serializerSettings);' \
+  "write a body by the client's settings alone"
+
 # A string that looks like a time stays a string where a member takes any value, such as a refusal's
-# details or a field's value. A member that is a time is still read as one.
+# details or a field's value. A member that is a string, a boolean, a whole number or a time is read
+# only from JSON's value of that kind, a time only in RFC 3339's form (StrictValues).
 replace "$sources/Client/ApiClient.cs" \
 '        public JsonSerializerSettings SerializerSettings { get; set; } = new JsonSerializerSettings
         {' \
 '        public JsonSerializerSettings SerializerSettings { get; set; } = new JsonSerializerSettings
         {
-            DateParseHandling = DateParseHandling.None,' \
-  "leave an untyped time as the string it came as"
+            DateParseHandling = DateParseHandling.None,
+            Converters = { new XipHub.XipSign.Sdk.StrictValues() },' \
+  "read each value only from JSON of its own kind"
 
 # An error keeps a refusal of the API's and nothing of any other answer: the generator's own factory
 # throws what Refusals gives, where it quoted the whole answer.

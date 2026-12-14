@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -10,9 +11,10 @@ using XipHub.XipSign.Sdk.Model;
 namespace XipHub.XipSign.Sdk.Tests;
 
 // What is sent and what is read: a member the document says may be null is read as null, one an
-// answer can't be without is refused where it is missing or null, an answer that has gained a member
-// or a value is still read, a field's value is sent only where it is given, an address that is its
-// own credential isn't printed, and an answer that can't be read is quoted by no error.
+// answer can't be without is refused where it is missing or null, a value is read only from JSON of
+// its member's kind, a time only in RFC 3339's form, an answer that has gained a member or a value is
+// still read, a field's value is sent only where it is given, an address that is its own credential
+// isn't printed, and an answer that can't be read is quoted by no error.
 public class AnswersSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -118,6 +120,63 @@ public class AnswersSpecs
         var thrown = await Assert.ThrowsAsync<ApiException>(() => Read(body));
 
         Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+    }
+
+    // A value of another kind than its member's, which Json.NET would read as the member's: an
+    // operation's example with one member changed, the member by its path and the JSON put there.
+    public static TheoryData<string, string, string> OtherKinds() => new TheoryData<string, string, string>
+    {
+        { "getEnvelope", "title", "12" },
+        { "getEnvelope", "title", "true" },
+        { "getEnvelope", "created_at", "\"12/14/2026\"" },
+        { "getEnvelope", "created_at", "\"14:30\"" },
+        { "getEnvelope", "created_at", "\"2026-12-10 14:02:11Z\"" },
+        { "getEnvelope", "created_at", "\"2026-12-10T14:02:11\"" },
+        { "getEnvelope", "created_at", "\"2026-02-30T14:02:11Z\"" },
+        { "getEnvelope", "created_at", "1765375331" },
+        { "getEnvelope", "sealed_copy.size_bytes", "1.5" },
+        { "getEnvelope", "sealed_copy.size_bytes", "\"268944\"" },
+        { "getEnvelope", "sealed_copy.size_bytes", "true" },
+        { "getEnvelope", "recipients[0].order", "1.0" },
+        { "getEnvelope", "recipients[0].signed_at", "\"2026-12-10T21:12:04+05:60\"" },
+        { "listEnvelopes", "has_more", "\"true\"" },
+        { "listEnvelopes", "has_more", "1" },
+    };
+
+    [Theory]
+    [MemberData(nameof(OtherKinds))]
+    public async Task AValueOfAnotherKindThanItsMembersIsAnError(string operationId, string member, string json)
+    {
+        var operation = Contract.Load().Operations.Single(each => each.Id == operationId);
+        var body = Example(operationId);
+        body.SelectToken(member).Replace(Contract.Parsed(json));
+        var standIn = new StandIn(operation.Success, body.ToString());
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(
+            () => ContractSpecs.Calls[operationId](standIn.Client(), operation.RequestExample));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Null(thrown.ErrorContent);
+        Assert.Null(thrown.InnerException);
+    }
+
+    // A time is read in each of RFC 3339's forms, at the offset it came with: "T" and "Z" in either
+    // case, and a fraction finer than a tenth of a microsecond cut there.
+    [Theory]
+    [InlineData("2026-12-10T14:02:11Z", 0)]
+    [InlineData("2026-12-10T14:02:11.000Z", 0)]
+    [InlineData("2026-12-10t14:02:11.0000000001z", 0)]
+    [InlineData("2026-12-10T09:02:11-05:00", -300)]
+    [InlineData("2026-12-11T01:32:11.000+11:30", 690)]
+    public async Task ATimeIsReadInEachOfRfc3339sForms(string written, int offsetMinutes)
+    {
+        var body = Example("getEnvelope");
+        body["created_at"] = written;
+
+        var envelope = await Read(body);
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 14, 2, 11, TimeSpan.Zero), envelope.CreatedAt);
+        Assert.Equal(new TimeSpan(0, offsetMinutes, 0), envelope.CreatedAt.Offset);
     }
 
     [Fact]

@@ -288,6 +288,9 @@ public class ClientSpecs
             "{\"error\":{\"code\":\"signature=example\"}}",
             Refusal.Replace("\"message\":\"example\",", ""),
             Refusal + " signature=example",
+            // A refusal's shape with values of other kinds, which Json.NET would read as strings.
+            "{\"error\":{\"code\":1,\"message\":true,\"request_id\":5}}",
+            Refusal.Replace("\"" + Id + "\"", "5"),
         };
         foreach (var status in new[] { 301, 307, 400, 401, 404, 429, 500, 502, 503 })
         {

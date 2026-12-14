@@ -13,7 +13,8 @@ namespace XipHub.XipSign.Sdk.Tests;
 // The check that a webhook came from XipSign is held to testdata/webhooks.json, the cases XipSign's
 // other SDKs are held to, read as they are: each is taken, answering its event, or refused for its
 // reason. The client's own VerifyWebhook checks against now, with the tolerance given or Standard
-// Webhooks' five minutes.
+// Webhooks' five minutes, and reads the event as an answer is read, each value only of its member's
+// kind.
 public class WebhookSpecs
 {
     // The document's example of the event a completed envelope posts.
@@ -113,6 +114,27 @@ public class WebhookSpecs
         Assert.Equal("envelope.completed", XipSignClient.VerifyWebhook(Body, headers, secret).Type);
     }
 
+    // An event is read as the API's answers are: a value of another kind than its member's, which
+    // Json.NET would read as the member's, a time in another form than RFC 3339's among them, leaves
+    // a body that can't be read.
+    [Theory]
+    [InlineData("type", "5")]
+    [InlineData("created_at", "\"12/14/2026\"")]
+    [InlineData("data.recipients[0].order", "\"1\"")]
+    [InlineData("data.documents[0].size_bytes", "true")]
+    public void AnEventHoldingAValueOfAnotherKindIsRefused(string member, string json)
+    {
+        var secret = Secret();
+        var parsed = (JObject)Contract.Parsed(Body);
+        parsed.SelectToken(member).Replace(Contract.Parsed(json));
+        var body = parsed.ToString();
+
+        var refused = Assert.Throws<WebhookVerificationException>(
+            () => XipSignClient.VerifyWebhook(body, SignedNow(secret, body), secret));
+
+        Assert.Equal(WebhookVerificationReason.BodyInvalid, refused.Reason);
+    }
+
     [Fact]
     public void AHeaderGivenTwiceIsReadWithEachOfItsValues()
     {
@@ -136,7 +158,19 @@ public class WebhookSpecs
 
     // A signing secret made for the spec, its key of one byte repeated so that no scan takes it for a
     // real one.
-    private static string Secret() => "whsec_" + Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+    internal static string Secret() => "whsec_" + Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+
+    // The headers of a request carrying body that XipSign signed now with secret.
+    internal static Dictionary<string, string> SignedNow(string secret, string body)
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        return new Dictionary<string, string>
+        {
+            ["webhook-id"] = "msg_1",
+            ["webhook-timestamp"] = timestamp,
+            ["webhook-signature"] = "v1," + Sign(secret, "msg_1", timestamp, body),
+        };
+    }
 
     private static string Sign(string secret, string id, string timestamp, string body)
     {

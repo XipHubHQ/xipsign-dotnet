@@ -73,7 +73,7 @@ namespace XipHub.XipSign.Sdk.Client
             }
             else
             {
-                return JsonConvert.SerializeObject(obj, _serializerSettings);
+                return XipHub.XipSign.Sdk.Json.Write(obj, _serializerSettings);
             }
         }
 
@@ -164,7 +164,7 @@ namespace XipHub.XipSign.Sdk.Client
             object answer = null;
             try
             {
-                answer = JsonConvert.DeserializeObject(await response.Content.ReadAsStringAsync().ConfigureAwait(false), type, _serializerSettings);
+                answer = XipHub.XipSign.Sdk.Json.Read(await response.Content.ReadAsStringAsync().ConfigureAwait(false), type, _serializerSettings);
             }
             catch (Exception)
             {
@@ -204,6 +204,7 @@ namespace XipHub.XipSign.Sdk.Client
         public JsonSerializerSettings SerializerSettings { get; set; } = new JsonSerializerSettings
         {
             DateParseHandling = DateParseHandling.None,
+            Converters = { new XipHub.XipSign.Sdk.StrictValues() },
             // OpenAPI generated types generally hide default constructors.
             ConstructorHandling = ConstructorHandling.AllowNonPublicDefaultConstructor,
             ContractResolver = new DefaultContractResolver
