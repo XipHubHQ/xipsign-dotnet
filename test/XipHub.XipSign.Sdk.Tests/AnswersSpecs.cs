@@ -147,13 +147,12 @@ public class AnswersSpecs
     [MemberData(nameof(OtherKinds))]
     public async Task AValueOfAnotherKindThanItsMembersIsAnError(string operationId, string member, string json)
     {
-        var operation = Contract.Load().Operations.Single(each => each.Id == operationId);
         var body = Example(operationId);
         body.SelectToken(member).Replace(Contract.Parsed(json));
-        var standIn = new StandIn(operation.Success, body.ToString());
+        var request = Contract.Load().Operations.Single(operation => operation.Id == operationId).RequestExample;
 
         var thrown = await Assert.ThrowsAsync<ApiException>(
-            () => ContractSpecs.Calls[operationId](standIn.Client(), operation.RequestExample));
+            () => ContractSpecs.Calls[operationId](Answering(operationId, body).Client(), request));
 
         Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
         Assert.Null(thrown.ErrorContent);
