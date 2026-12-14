@@ -1,0 +1,249 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using Xunit;
+using XipHub.XipSign.Sdk.Client;
+using XipHub.XipSign.Sdk.Model;
+
+namespace XipHub.XipSign.Sdk.Tests;
+
+// What is sent and what is read: a member the document says may be null is read as null, one an
+// answer can't be without is refused where it is missing or null, an answer that has gained a member
+// or a value is still read, a field's value is sent only where it is given, an address that is its
+// own credential isn't printed, and an answer that can't be read is quoted by no error.
+public class AnswersSpecs
+{
+    private const string Id = ContractSpecs.Id;
+    private const string At = "2026-12-10T21:12:16.000Z";
+    private const string Address = "https://files.example.com/a?signature=example";
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    // The document's example of an operation's answer, to change as a spec needs.
+    private static JObject Example(string operationId) =>
+        (JObject)Contract.Parsed(Contract.Load().Example(operationId));
+
+    // A stand-in that answers as the operation does, with body.
+    private static StandIn Answering(string operationId, JObject body) =>
+        new StandIn(Contract.Load().Operations.Single(operation => operation.Id == operationId).Success, body.ToString());
+
+    private static Task<Envelope> Read(JObject envelope) =>
+        Answering("getEnvelope", envelope).Client().GetEnvelopeAsync(Id, Cancel);
+
+    [Fact]
+    public async Task AnEnvelopeNotYetSealedOrSignedIsRead()
+    {
+        var body = Example("getEnvelope");
+        body["status"] = "waiting";
+        body["sealed_copy"] = null;
+        body["seal_failure"] = null;
+        var recipient = (JObject)body["recipients"][0];
+        recipient["status"] = "waiting";
+        recipient["signed_at"] = null;
+        recipient["declined_at"] = null;
+        recipient["decline_reason"] = null;
+
+        var envelope = await Read(body);
+
+        Assert.Null(envelope.SealedCopy);
+        Assert.Null(envelope.SealFailure);
+        Assert.Null(envelope.Recipients[0].SignedAt);
+        Assert.Null(envelope.Recipients[0].DeclinedAt);
+        Assert.Null(envelope.Recipients[0].DeclineReason);
+    }
+
+    [Fact]
+    public async Task APageWithNoPageBeforeOrAfterItIsRead()
+    {
+        var body = Example("listEnvelopes");
+        body["next_cursor"] = null;
+        body["previous_cursor"] = null;
+        body["data"][0]["declined_by"] = null;
+
+        var page = await Answering("listEnvelopes", body).Client().ListEnvelopesAsync(cancellationToken: Cancel);
+
+        Assert.Null(page.NextCursor);
+        Assert.Null(page.PreviousCursor);
+        Assert.Null(page.Data[0].DeclinedBy);
+    }
+
+    // Every member the document says an answer holds and may be null, in every answer's example, is
+    // read as null: the set is the document's own, as scripts/answers.jq reads it for the models.
+    [Fact]
+    public async Task EachMemberTheDocumentSaysMayBeNullIsReadAsNull()
+    {
+        var document = Contract.Load();
+        var nulled = 0;
+        foreach (var operation in document.Offered())
+        {
+            var body = Contract.Parsed(operation.Example);
+            nulled += document.NullEachNullable(document.AnswerSchema(operation, operation.Success), body);
+            var standIn = new StandIn(operation.Success, body.ToString());
+
+            await ContractSpecs.Calls[operation.Id](standIn.Client(), operation.RequestExample);
+        }
+
+        Assert.True(nulled > 0, "no example holds a member the document says may be null");
+    }
+
+    [Theory]
+    [InlineData("sealed_copy")]
+    [InlineData("title")]
+    [InlineData("created_at")]
+    [InlineData("recipients")]
+    public async Task AnEnvelopeWithoutAMemberItCantBeWithoutIsAnError(string member)
+    {
+        var body = Example("getEnvelope");
+        body.Remove(member);
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(() => Read(body));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Null(thrown.ErrorContent);
+        Assert.Null(thrown.InnerException);
+    }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("status")]
+    [InlineData("created_at")]
+    [InlineData("documents")]
+    public async Task AnEnvelopeWithNullWhereTheDocumentTakesNoneIsAnError(string member)
+    {
+        var body = Example("getEnvelope");
+        body[member] = null;
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(() => Read(body));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+    }
+
+    [Fact]
+    public async Task AMemberInsideAnAnswerIsHeldAsWell()
+    {
+        var missing = Example("getEnvelope");
+        ((JObject)missing["recipients"][0]).Remove("signed_at");
+        var empty = Example("getEnvelope");
+        empty["recipients"][0]["email"] = null;
+
+        foreach (var body in new[] { missing, empty })
+        {
+            var thrown = await Assert.ThrowsAsync<ApiException>(() => Read(body));
+
+            Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        }
+    }
+
+    [Fact]
+    public async Task AnAnswerThatGainsAMemberAndAValueIsRead()
+    {
+        var body = Example("getEnvelope");
+        body["status"] = "archived";
+        body["starred"] = true;
+
+        var envelope = await Read(body);
+
+        Assert.Equal("archived", envelope.Status);
+        Assert.True(envelope.AdditionalProperties.ContainsKey("starred"));
+    }
+
+    [Fact]
+    public async Task ARefusalsDetailsAreReadAsTheyCame()
+    {
+        var refusal = "{\"error\":{\"code\":\"invalid_request\",\"message\":\"example\",\"details\":"
+            + "[{\"path\":\"expires_at\",\"at\":\"" + At + "\"}],\"request_id\":\"" + Id + "\"}}";
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(
+            () => new StandIn(400, refusal).Client().GetEnvelopeAsync(Id, Cancel));
+
+        var detail = ((JArray)thrown.Refusal().Details)[0];
+        Assert.Equal("expires_at", (string)detail["path"]);
+        // A string that looks like a time is still the string.
+        Assert.Equal(JTokenType.String, detail["at"].Type);
+        Assert.Equal(At, (string)detail["at"]);
+    }
+
+    // Four kinds of field take no value, and no kind takes null.
+    [Fact]
+    public async Task AFieldsValueIsSentOnlyWhereItIsGiven()
+    {
+        var standIn = Answering("createEnvelope", Example("createEnvelope"));
+        var envelope = ContractSpecs.Body<CreateEnvelope>(Contract.Load().Operations
+            .Single(operation => operation.Id == "createEnvelope").RequestExample);
+        envelope.Fields = new List<CreateEnvelopeFieldsInner>
+        {
+            Field("signature", null),
+            Field("text", "AC0001"),
+            Field("checkbox", false),
+        };
+
+        await standIn.Client().CreateEnvelopeAsync("envelope-1", envelope, Cancel);
+
+        var fields = Contract.Parsed(standIn.Requests[0].Body)["fields"];
+        Assert.False(((JObject)fields[0]).ContainsKey("value"));
+        Assert.Equal("AC0001", (string)fields[1]["value"]);
+        Assert.Equal(JTokenType.Boolean, fields[2]["value"].Type);
+        Assert.False((bool)fields[2]["value"]);
+        Assert.Empty(Contract.Load().ReadRequest(standIn.Requests[0], ApiVersion.Value).Refused);
+    }
+
+    [Fact]
+    public async Task AnAddressThatIsItsOwnCredentialIsNotPrinted()
+    {
+        var copy = Example("getSealedCopy");
+        copy["url"] = Address;
+        var session = Example("createSigningSession");
+        session["embed_url"] = Address;
+        var draft = Example("createDraft");
+        draft["prepare_url"] = Address;
+
+        var copied = await Answering("getSealedCopy", copy).Client().GetSealedCopyAsync(Id, Cancel);
+        var opened = await Answering("createSigningSession", session).Client().CreateSigningSessionAsync(
+            Id, "session-1", new CreateSigningSession(Id, "https://app.example-lender.com"), Cancel);
+        var drafted = await Answering("createDraft", draft).Client().CreateDraftAsync(
+            "draft-1", new CreateDraft("maya@example.com", new List<CreateDraftDocumentsInner>()), Cancel);
+
+        Assert.Equal(Address, copied.Url);
+        Assert.Equal(Address, opened.EmbedUrl);
+        Assert.Equal(Address, drafted.PrepareUrl);
+        foreach (var (read, member) in new (object, string)[] { (copied, "Url"), (opened, "EmbedUrl"), (drafted, "PrepareUrl") })
+        {
+            Assert.DoesNotContain("signature=example", read.ToString());
+            Assert.Contains("  " + member + ": *\n", read.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task AnAnswerWithMoreAfterItsJsonIsNotRead()
+    {
+        var body = Contract.Load().Example("getEnvelope") + "signature=example";
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(
+            () => new StandIn(200, body).Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Null(thrown.ErrorContent);
+        Assert.Null(thrown.InnerException);
+    }
+
+    [Theory]
+    [InlineData("<html>signature=example</html>")]
+    [InlineData("{\"id\":\"signature=example\"}")]
+    [InlineData("")]
+    [InlineData("null")]
+    public async Task AnAnswerThatCannotBeReadIsQuotedByNoError(string body)
+    {
+        var thrown = await Assert.ThrowsAsync<ApiException>(
+            () => new StandIn(200, body).Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Equal(200, thrown.ErrorCode);
+        Assert.Null(thrown.ErrorContent);
+        Assert.Null(thrown.InnerException);
+    }
+
+    private static CreateEnvelopeFieldsInner Field(string kind, object value) =>
+        new CreateEnvelopeFieldsInner(kind, 1, 1, 1, 72, 640, 216, 48, value);
+}

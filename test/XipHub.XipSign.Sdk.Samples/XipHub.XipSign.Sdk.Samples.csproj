@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The README's samples, each a file here, built as a .NET Framework project builds them: for
+       netstandard2.0, at C# 7.3, so that every language feature they use is one the SDK's least
+       framework has. The solution builds it with the SDK, and it is never packed. SamplesSpecs holds
+       each block of the README to its file. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/XipHub.XipSign.Sdk/XipHub.XipSign.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

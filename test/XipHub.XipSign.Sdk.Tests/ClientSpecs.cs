@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+using XipHub.XipSign.Sdk.Client;
+using ClientSettings = XipHub.XipSign.Sdk.Client.Configuration;
+
+namespace XipHub.XipSign.Sdk.Tests;
+
+// The client: it starts only with a key a header can carry, calls https addresses and this
+// machine's alone, sends the key only there, names itself and the version it is made from, follows
+// no redirect, stops a call at its time, refuses an id that would make its path another route's and
+// reads a refusal in the API's words.
+public class ClientSpecs
+{
+    private const string Id = ContractSpecs.Id;
+
+    internal const string Refusal =
+        "{\"error\":{\"code\":\"unauthorized\",\"message\":\"example\",\"details\":[],\"request_id\":\""
+        + Id + "\"}}";
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private static string EnvelopeBody => Contract.Load().Example("getEnvelope");
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("two words")]
+    [InlineData("first line\nsecond line")]
+    [InlineData("a\tb")]
+    [InlineData("clé")]
+    public void RefusesToStartWithoutAKeyARequestCanCarry(string key)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => new XipSignClient(key));
+
+        Assert.Equal(Messages.ApiKeyMissing, refused.Message);
+    }
+
+    [Theory]
+    [InlineData("http://api.xipsign.com")]
+    [InlineData("ftp://api.xipsign.com")]
+    [InlineData("http://localhost.example.com")]
+    [InlineData("http://127.0.0.1.example.com")]
+    [InlineData("https:api.xipsign.com")]
+    [InlineData("api.xipsign.com")]
+    [InlineData("not an address")]
+    public void RefusesABaseUrlThatIsNotHttps(string url)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => new XipSignClient(StandIn.Key, url));
+
+        Assert.Equal(Messages.NotHttps, refused.Message);
+    }
+
+    [Theory]
+    [InlineData(null, "https://api.xipsign.com/envelopes/" + Id)]
+    [InlineData("https://api.example.com/", "https://api.example.com/envelopes/" + Id)]
+    [InlineData("http://localhost:8080", "http://localhost:8080/envelopes/" + Id)]
+    [InlineData("http://127.0.0.1:3000", "http://127.0.0.1:3000/envelopes/" + Id)]
+    [InlineData("http://[::1]:3000", "http://[::1]:3000/envelopes/" + Id)]
+    public async Task CallsTheApisOwnAddressUnlessGivenAnotherAndSendsTheKeyThere(string baseUrl, string called)
+    {
+        var standIn = new StandIn(200, EnvelopeBody);
+
+        await standIn.Client(baseUrl).GetEnvelopeAsync(Id, Cancel);
+
+        var sent = Assert.Single(standIn.Requests);
+        Assert.Equal(called, sent.Address.AbsoluteUri);
+        Assert.Equal(new[] { "Bearer " + StandIn.Key }, sent.Values("Authorization"));
+    }
+
+    [Fact]
+    public async Task EachRequestCarriesTheKeyTheVersionAndTheSdksName()
+    {
+        var standIn = new StandIn(200, EnvelopeBody);
+
+        await standIn.Client().GetEnvelopeAsync(Id, Cancel);
+
+        var sent = Assert.Single(standIn.Requests);
+        Assert.Equal(new[] { "Bearer " + StandIn.Key }, sent.Values("Authorization"));
+        Assert.Equal(new[] { ApiVersion.Value }, sent.Values("Xip-Version"));
+        Assert.Equal(new[] { "xipsign-dotnet/" + ClientSettings.Version }, sent.Values("User-Agent"));
+    }
+
+    [Theory]
+    [InlineData("https://api.xipsign.com/envelopes", "Bearer " + StandIn.Key)]
+    [InlineData("http://api.xipsign.com/envelopes", null)]
+    [InlineData("https://api.xipsign.com.example.com/envelopes", null)]
+    [InlineData("https://api.xipsign.com:8443/envelopes", null)]
+    [InlineData("https://example.com/envelopes", null)]
+    public async Task TheKeyGoesNowhereButTheApi(string address, string authorization)
+    {
+        var standIn = new StandIn(200);
+        using var sending = new HttpMessageInvoker(new Signer("https://api.xipsign.com", StandIn.Key, standIn));
+        using var request = new HttpRequestMessage(HttpMethod.Get, address);
+
+        await sending.SendAsync(request, Cancel);
+
+        var expected = authorization == null ? Array.Empty<string>() : new[] { authorization };
+        Assert.Equal(expected, standIn.Requests[0].Values("Authorization"));
+        Assert.Null(request.Headers.Authorization);
+    }
+
+    [Fact]
+    public async Task ARequestsOwnAuthorizationGivesWayToTheKey()
+    {
+        var standIn = new StandIn(200);
+        using var sending = new HttpMessageInvoker(new Signer("https://api.xipsign.com", StandIn.Key, standIn));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.xipsign.com/envelopes");
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer another");
+
+        await sending.SendAsync(request, Cancel);
+
+        Assert.Equal(new[] { "Bearer " + StandIn.Key }, standIn.Requests[0].Values("Authorization"));
+    }
+
+    [Fact]
+    public void FollowsNoRedirectWhateverTheHandlerIsToldToDo()
+    {
+        HttpClientHandler configured = null;
+
+        using var client = new XipSignClient(StandIn.Key, configure: handler =>
+        {
+            handler.AllowAutoRedirect = true;
+            configured = handler;
+        });
+
+        Assert.False(configured.AllowAutoRedirect);
+    }
+
+    [Theory]
+    [InlineData(301)]
+    [InlineData(302)]
+    [InlineData(307)]
+    public async Task ARedirectIsAnError(int status)
+    {
+        var standIn = new StandIn(new Answer(status, EnvelopeBody, Location: "https://example.com/elsewhere"));
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(() => standIn.Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal(status, thrown.ErrorCode);
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Single(standIn.Requests);
+    }
+
+    [Fact]
+    public void ACallWaitsTheDefaultTimeUnlessToldAnother()
+    {
+        using var usual = new XipSignClient(StandIn.Key);
+        using var shorter = new XipSignClient(StandIn.Key, timeout: TimeSpan.FromSeconds(5));
+
+        Assert.Equal(Config.Timeout, usual.CallTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(5), shorter.CallTimeout);
+        // The generated client times nothing of its own, so no timer of its races the HttpClient's.
+        Assert.Equal(Timeout.InfiniteTimeSpan, usual.Configuration.Timeout);
+    }
+
+    [Fact]
+    public async Task ACallWhoseAnswerNeverComesStopsAtItsTimeAndSaysItWasOne()
+    {
+        var standIn = new StandIn(new Answer(0, Never: true));
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => standIn.Client(timeout: TimeSpan.FromMilliseconds(50)).GetEnvelopeAsync(Id, Cancel));
+
+        Assert.IsType<TimeoutException>(thrown.InnerException);
+    }
+
+    // Each call that puts an id in its path, by its name, each way it is made.
+    public static TheoryData<string, string> IdCalls()
+    {
+        var calls = new TheoryData<string, string>();
+        foreach (var name in IdCall.Keys)
+        {
+            foreach (var id in new[] { null, "", ".", ".." })
+            {
+                calls.Add(name, id);
+            }
+        }
+        return calls;
+    }
+
+    private static readonly Dictionary<string, Func<XipSignClient, string, Task>> IdCall =
+        new Dictionary<string, Func<XipSignClient, string, Task>>
+        {
+            ["GetEnvelope"] = (client, id) => client.GetEnvelopeAsync(id, Cancel),
+            ["GetSealedCopy"] = (client, id) => Task.Run(() => client.GetSealedCopy(id)),
+            ["VoidEnvelope"] = (client, id) => client.VoidEnvelopeAsync(id, "void-1", Cancel),
+            ["CreateSigningSession"] = (client, id) => Task.Run(() => client.CreateSigningSession(id, "session-1", null)),
+            ["CreateEnvelopeFromTemplate"] = (client, id) =>
+                client.CreateEnvelopeFromTemplateAsync(id, "template-1", null, Cancel),
+        };
+
+    // An empty id asks the route above the call's, as GET /envelopes/ asks for the list, and
+    // System.Uri takes "." and ".." out of a path, so each is refused before anything is sent.
+    [Theory]
+    [MemberData(nameof(IdCalls))]
+    public async Task AnIdThatWouldAskAnotherRouteIsRefusedAndNothingIsSent(string name, string id)
+    {
+        var standIn = new StandIn(200, EnvelopeBody);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => IdCall[name](standIn.Client(), id));
+
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, Messages.IdMissing, name), refused.Message);
+        Assert.Empty(standIn.Requests);
+    }
+
+    [Fact]
+    public async Task ARefusalIsReadInTheApisWords()
+    {
+        var standIn = new StandIn(401, Refusal);
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(() => standIn.Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal(401, thrown.ErrorCode);
+        Assert.Equal("unauthorized", thrown.Refusal().Code);
+        Assert.Equal(Refusal, thrown.ErrorContent);
+        Assert.DoesNotContain("example", thrown.Message);
+    }
+
+    [Fact]
+    public async Task AnAnswerThatIsNoRefusalLeavesNothingButItsStatus()
+    {
+        var bodies = new[]
+        {
+            "",
+            "null",
+            "[]",
+            "{}",
+            "<html>signature=example</html>",
+            "{\"message\":\"signature=example\"}",
+            "{\"error\":{\"code\":\"signature=example\"}}",
+            Refusal.Replace("\"message\":\"example\",", ""),
+            Refusal + " signature=example",
+        };
+        foreach (var status in new[] { 301, 307, 400, 401, 404, 429, 500, 502, 503 })
+        {
+            foreach (var body in bodies)
+            {
+                var standIn = new StandIn(
+                    new Answer(status, body, Location: "https://storage.example.com/a?signature=example"));
+
+                var thrown = await Assert.ThrowsAsync<ApiException>(
+                    () => standIn.Client().GetEnvelopeAsync(Id, Cancel));
+
+                Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+                Assert.Equal(status, thrown.ErrorCode);
+                Assert.Null(thrown.ErrorContent);
+                Assert.Null(thrown.Headers);
+                Assert.Null(thrown.InnerException);
+                Assert.Null(thrown.Refusal());
+            }
+        }
+    }
+
+    [Fact]
+    public void TheGeneratedErrorFactoryKeepsNoOtherAnswerEither()
+    {
+        var answer = new ApiResponse<object>(
+            HttpStatusCode.BadGateway, new Multimap<string, string>(), null, "<html>signature=example</html>");
+
+        var thrown = Assert.IsType<ApiException>(ClientSettings.DefaultExceptionFactory("GetEnvelope", answer));
+
+        Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
+        Assert.Equal(502, thrown.ErrorCode);
+        Assert.Null(thrown.ErrorContent);
+        Assert.Null(thrown.Headers);
+    }
+}
