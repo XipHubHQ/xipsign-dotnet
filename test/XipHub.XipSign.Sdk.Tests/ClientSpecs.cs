@@ -13,8 +13,9 @@ namespace XipHub.XipSign.Sdk.Tests;
 
 // The client: it starts only with a key a header can carry, calls https addresses and this
 // machine's alone, sends the key only there, names itself and the version it is made from, follows
-// no redirect, uses no proxy over http, stops a call at its time, refuses an id that would make its
-// path another route's and reads a refusal in the API's words.
+// no redirect, uses no proxy over http, stops a call at its time, its answer's body read in it,
+// refuses an id that would make its path another route's, reads a refusal in the API's words and
+// keeps the headers it came with.
 public class ClientSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -192,6 +193,19 @@ public class ClientSpecs
         Assert.IsType<TimeoutException>(thrown.InnerException);
     }
 
+    // A call's time holds the whole call, its answer's body read in it: an answer that keeps coming
+    // is cut off at the call's time, as one that never comes is, and no read starts the time again.
+    [Fact]
+    public async Task AnAnswerThatKeepsComingStopsAtTheCallsTimeAndSaysItWasOne()
+    {
+        var standIn = new StandIn(new Answer(200, Trickles: true));
+
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => standIn.Client(timeout: TimeSpan.FromMilliseconds(300)).GetEnvelopeAsync(Id, Cancel));
+
+        Assert.IsType<TimeoutException>(thrown.InnerException);
+    }
+
     // Each call that puts an id in its path, by its name, each way it is made.
     public static TheoryData<string, string> IdCalls()
     {
@@ -242,6 +256,22 @@ public class ClientSpecs
         Assert.Equal("unauthorized", thrown.Refusal().Code);
         Assert.Equal(Refusal, thrown.ErrorContent);
         Assert.DoesNotContain("example", thrown.Message);
+    }
+
+    // A refusal keeps the headers it came with, Retry-After among them, each found by its name in
+    // any case.
+    [Fact]
+    public async Task ARefusalKeepsItsHeadersRetryAfterAmongThem()
+    {
+        var limited = Refusal.Replace("\"unauthorized\"", "\"rate_limit_exceeded\"");
+        var standIn = new StandIn(new Answer(429, limited, RetryAfter: "30"));
+
+        var thrown = await Assert.ThrowsAsync<ApiException>(() => standIn.Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal(429, thrown.ErrorCode);
+        Assert.Equal("rate_limit_exceeded", thrown.Refusal().Code);
+        Assert.Equal("30", Assert.Single(thrown.Headers["Retry-After"]));
+        Assert.Equal("30", Assert.Single(thrown.Headers["retry-after"]));
     }
 
     [Fact]

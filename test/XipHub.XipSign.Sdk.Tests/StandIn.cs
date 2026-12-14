@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -39,9 +40,18 @@ internal sealed class Sent
         headers.TryGetValue(name, out var values) ? values : Array.Empty<string>();
 }
 
-/// <summary>What the stand-in answers a request with.</summary>
+/// <summary>
+/// What the stand-in answers a request with: its body as given, or, where it trickles, one that keeps
+/// coming.
+/// </summary>
 internal sealed record Answer(
-    int Status, string Body = "", Exception Throws = null, string Location = null, bool Never = false);
+    int Status,
+    string Body = "",
+    Exception Throws = null,
+    string Location = null,
+    bool Never = false,
+    string RetryAfter = null,
+    bool Trickles = false);
 
 /// <summary>
 /// Answers the SDK's requests in place of the API: a handler that keeps each request it is given,
@@ -102,12 +112,48 @@ internal sealed class StandIn : HttpMessageHandler
         var response = new HttpResponseMessage((HttpStatusCode)answer.Status)
         {
             RequestMessage = request,
-            Content = new StringContent(answer.Body, Encoding.UTF8, "application/json"),
+            Content = answer.Trickles
+                ? new Trickle()
+                : new StringContent(answer.Body, Encoding.UTF8, "application/json"),
         };
         if (answer.Location != null)
         {
             response.Headers.TryAddWithoutValidation("Location", answer.Location);
         }
+        if (answer.RetryAfter != null)
+        {
+            response.Headers.TryAddWithoutValidation("Retry-After", answer.RetryAfter);
+        }
         return response;
+    }
+}
+
+/// <summary>
+/// A body that keeps coming, a space every 20 milliseconds, for 5 seconds, long past any time a spec
+/// gives a call: then it ends, so that a call it isn't cut off from fails its spec rather than
+/// holding the run.
+/// </summary>
+internal sealed class Trickle : HttpContent
+{
+    private static readonly byte[] Space = { (byte)' ' };
+
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext context) =>
+        SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+    protected override async Task SerializeToStreamAsync(
+        Stream stream, TransportContext context, CancellationToken cancellationToken)
+    {
+        var end = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < end)
+        {
+            await Task.Delay(20, cancellationToken);
+            await stream.WriteAsync(Space, cancellationToken);
+        }
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = 0;
+        return false;
     }
 }
