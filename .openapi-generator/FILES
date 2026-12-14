@@ -14,7 +14,6 @@ src/XipHub.XipSign.Sdk/Client/ISynchronousClient.cs
 src/XipHub.XipSign.Sdk/Client/Multimap.cs
 src/XipHub.XipSign.Sdk/Client/OpenAPIDateConverter.cs
 src/XipHub.XipSign.Sdk/Client/RequestOptions.cs
-src/XipHub.XipSign.Sdk/Client/RetryConfiguration.cs
 src/XipHub.XipSign.Sdk/Client/WebRequestPathBuilder.cs
 src/XipHub.XipSign.Sdk/Model/AbstractOpenAPISchema.cs
 src/XipHub.XipSign.Sdk/Model/ApiError.cs

@@ -13,9 +13,9 @@ namespace XipHub.XipSign.Sdk.Tests;
 
 // The client: it starts only with a key a header can carry, calls https addresses and this
 // machine's alone, sends the key only there, names itself and the version it is made from, follows
-// no redirect, uses no proxy over http, stops a call at its time, its answer's body read in it,
-// refuses an id that would make its path another route's, reads a refusal in the API's words and
-// keeps the headers it came with.
+// no redirect, uses no proxy over http, sends each call once, stops a call at its time, its answer's
+// body read in it, refuses an id that would make its path another route's, reads a refusal in the
+// API's words and keeps the headers it came with.
 public class ClientSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -168,6 +168,27 @@ public class ClientSpecs
         Assert.Equal(status, thrown.ErrorCode);
         Assert.Equal(Messages.AnswerUnreadable, thrown.Message);
         Assert.Single(standIn.Requests);
+    }
+
+    // Each call is sent once, and a failure to send it is thrown as it came. The SDK holds no retry
+    // policy: the generator's RetryConfiguration, which a caller could set one on, and Polly, which
+    // ran it, are left out, since an HttpClient doesn't send a request twice and under the policy a
+    // failure to send came out as another error.
+    [Fact]
+    public async Task ACallIsSentOnceAndAFailureToSendItIsThrownAsItCame()
+    {
+        var failure = new HttpRequestException("connection refused");
+        var standIn = new StandIn(new Answer(0, Throws: failure));
+
+        var thrown = await Assert.ThrowsAsync<HttpRequestException>(() => standIn.Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Same(failure, thrown);
+        Assert.Single(standIn.Requests);
+        var sdk = typeof(XipSignClient).Assembly;
+        Assert.Null(sdk.GetType("XipHub.XipSign.Sdk.Client.RetryConfiguration"));
+        Assert.DoesNotContain(
+            sdk.GetReferencedAssemblies(),
+            reference => reference.Name.StartsWith("Polly", StringComparison.Ordinal));
     }
 
     [Fact]

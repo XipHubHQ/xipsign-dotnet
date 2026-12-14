@@ -16,10 +16,12 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- System.Web is the .NET Framework's own, which nothing here uses, and only an answer of two
-         shapes, which no call has, takes JsonSubTypes. -->
+    <!-- System.Web is the .NET Framework's own, which nothing here uses; only an answer of two
+         shapes, which no call has, takes JsonSubTypes; and only the retry policy the SDK leaves
+         out (.openapi-generator-ignore) takes Polly. -->
     <Reference Remove="System.Web" />
     <PackageReference Remove="JsonSubTypes" />
+    <PackageReference Remove="Polly" />
     <None Include="../../README.md" Pack="true" PackagePath="\" />
     <InternalsVisibleTo Include="XipHub.XipSign.Sdk.Tests" />
   </ItemGroup>

@@ -24,7 +24,6 @@ using Newtonsoft.Json.Serialization;
 using ErrorEventArgs = Newtonsoft.Json.Serialization.ErrorEventArgs;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using Polly;
 
 namespace XipHub.XipSign.Sdk.Client
 {
@@ -478,24 +477,7 @@ namespace XipHub.XipSign.Sdk.Client
 
                 InterceptRequest(req);
 
-                HttpResponseMessage response;
-                if (RetryConfiguration.AsyncRetryPolicy != null)
-                {
-                    var policy = RetryConfiguration.AsyncRetryPolicy;
-                    var policyResult = await policy
-                        .ExecuteAndCaptureAsync(() => _httpClient.SendAsync(req, finalToken))
-                        .ConfigureAwait(false);
-                    response = (policyResult.Outcome == OutcomeType.Successful) ?
-                        policyResult.Result : new HttpResponseMessage()
-                        {
-                            ReasonPhrase = policyResult.FinalException.ToString(),
-                            RequestMessage = req
-                        };
-                }
-                else
-                {
-                    response = await _httpClient.SendAsync(req, finalToken).ConfigureAwait(false);
-                }
+                HttpResponseMessage response = await _httpClient.SendAsync(req, finalToken).ConfigureAwait(false);
 
                 if (!response.IsSuccessStatusCode)
                 {

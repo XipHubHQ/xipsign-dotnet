@@ -3,15 +3,15 @@
 # it is generated from, openapi-generator 7.17.0 generates the client from that with
 # openapi-generator.yaml and templates/, and this script holds an answer it can't read to one error,
 # reads and writes JSON by the client's settings alone, each value only from JSON of its own kind,
-# leaves an untyped time the string it came as, keeps the reader's own error out of what a call
-# throws, keeps an address that is its own credential out of what a model prints, sends a field's
-# value only where it is given, has a call refuse an id that would make its path another route's,
-# reads a required member of an answer as present (scripts/answers.jq, scripts/required.awk), cuts
-# the generator's other checks of what the API answers itself (scripts/checks.awk), has Multimap
-# say what it doesn't support, has the generated client's other refusals and its timeout say what
-# happened and no more, writes the comments' characters back and cuts what they say that says
-# nothing of the SDK (scripts/comments.awk), and writes ApiVersion.cs from the document's
-# info.version and server.
+# sends each call once, with no retry policy, leaves an untyped time the string it came as, keeps
+# the reader's own error out of what a call throws, keeps an address that is its own credential out
+# of what a model prints, sends a field's value only where it is given, has a call refuse an id that
+# would make its path another route's, reads a required member of an answer as present
+# (scripts/answers.jq, scripts/required.awk), cuts the generator's other checks of what the API
+# answers itself (scripts/checks.awk), has Multimap say what it doesn't support, has the generated
+# client's other refusals and its timeout say what happened and no more, writes the comments'
+# characters back and cuts what they say that says nothing of the SDK (scripts/comments.awk), and
+# writes ApiVersion.cs from the document's info.version and server.
 # Nothing it writes is edited by hand. XipSignClient.cs and the SDK's other own files are left as
 # they are. The generator is openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names
 # one, that jar run by java. Nothing is fetched.
@@ -125,6 +125,37 @@ replace "$sources/Client/ApiClient.cs" \
             DateParseHandling = DateParseHandling.None,
             Converters = { new XipHub.XipSign.Sdk.StrictValues() },' \
   "read each value only from JSON of its own kind"
+
+# Each call is sent once. The generator would send it through a retry policy a caller could set
+# (RetryConfiguration, which .openapi-generator-ignore leaves out, by Polly, which the project's
+# template removes), but an HttpClient doesn't send a request twice, and a failure to send one came
+# out under the policy as another error.
+replace "$sources/Client/ApiClient.cs" \
+'using System.Net.Http.Headers;
+using Polly;' \
+'using System.Net.Http.Headers;' \
+  "send each call once, with no retry policy"
+replace "$sources/Client/ApiClient.cs" \
+'                HttpResponseMessage response;
+                if (RetryConfiguration.AsyncRetryPolicy != null)
+                {
+                    var policy = RetryConfiguration.AsyncRetryPolicy;
+                    var policyResult = await policy
+                        .ExecuteAndCaptureAsync(() => _httpClient.SendAsync(req, finalToken))
+                        .ConfigureAwait(false);
+                    response = (policyResult.Outcome == OutcomeType.Successful) ?
+                        policyResult.Result : new HttpResponseMessage()
+                        {
+                            ReasonPhrase = policyResult.FinalException.ToString(),
+                            RequestMessage = req
+                        };
+                }
+                else
+                {
+                    response = await _httpClient.SendAsync(req, finalToken).ConfigureAwait(false);
+                }' \
+'                HttpResponseMessage response = await _httpClient.SendAsync(req, finalToken).ConfigureAwait(false);' \
+  "send each call once, with no retry policy"
 
 # An error keeps a refusal of the API's and nothing of any other answer: the generator's own factory
 # throws what Refusals gives, where it quoted the whole answer.
