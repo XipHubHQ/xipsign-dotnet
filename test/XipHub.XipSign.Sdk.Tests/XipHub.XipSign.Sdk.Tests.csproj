@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The SDK's specs: an xUnit v3 program, run by dotnet run, whose every request goes to a
+       stand-in in its own process, so that no spec reaches a network. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>XipHub.XipSign.Sdk.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/XipHub.XipSign.Sdk/XipHub.XipSign.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The API's document, which the specs read each request against; the cases a webhook check is
+         held to, which XipSign's other SDKs read as they are; and the README, whose blocks are held
+         to the samples XipHub.XipSign.Sdk.Samples builds. -->
+    <None Include="../../openapi.json" Link="openapi.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../testdata/webhooks.json" Link="testdata/webhooks.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../XipHub.XipSign.Sdk.Samples/SendADocument.cs" Link="samples/SendADocument.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../XipHub.XipSign.Sdk.Samples/VerifyAWebhook.cs" Link="samples/VerifyAWebhook.cs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

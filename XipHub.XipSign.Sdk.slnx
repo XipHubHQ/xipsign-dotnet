@@ -1,0 +1,6 @@
+<Solution>
+  <!-- The SDK, as scripts/generate.sh writes it, its specs and the README's samples. -->
+  <Project Path="src/XipHub.XipSign.Sdk/XipHub.XipSign.Sdk.csproj" />
+  <Project Path="test/XipHub.XipSign.Sdk.Tests/XipHub.XipSign.Sdk.Tests.csproj" />
+  <Project Path="test/XipHub.XipSign.Sdk.Samples/XipHub.XipSign.Sdk.Samples.csproj" />
+</Solution>

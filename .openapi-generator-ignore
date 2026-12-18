@@ -1,0 +1,14 @@
+# What openapi-generator would write that the repository keeps as its own or doesn't keep.
+README.md
+.gitignore
+*.sln
+*.slnx
+appveyor.yml
+git_push.sh
+api/openapi.yaml
+docs/**
+src/XipHub.XipSign.Sdk.Test/**
+# The generator's retry policy, which a caller could set and Polly ran: it couldn't send a request
+# again, since an HttpClient sends a request message once, and it turned a failure to send one into
+# another error. Each call is sent once.
+src/XipHub.XipSign.Sdk/Client/RetryConfiguration.cs
