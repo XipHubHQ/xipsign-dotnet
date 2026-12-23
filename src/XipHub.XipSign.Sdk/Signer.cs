@@ -6,8 +6,9 @@ using System.Threading.Tasks;
 
 namespace XipHub.XipSign.Sdk
 {
-    // Puts the API key on a request to the API's address, and on no other, and takes it off once the
-    // request is sent, so that neither a response nor an error the SDK hands back carries it.
+    // Puts the API key or access token on a request to the API's address, and on no other, and takes
+    // it off once the request is sent, so that neither a response nor an error the SDK hands back
+    // carries it.
     internal sealed class Signer : DelegatingHandler
     {
         // The one place a key is kept. It is no field of a signer, so a tool that dumps a client's

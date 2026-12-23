@@ -197,6 +197,7 @@ public class ClientSpecs
         using var usual = new XipSignClient(StandIn.Key);
         using var shorter = new XipSignClient(StandIn.Key, timeout: TimeSpan.FromSeconds(5));
 
+        Assert.Equal(TimeSpan.FromSeconds(120), Config.Timeout);
         Assert.Equal(Config.Timeout, usual.CallTimeout);
         Assert.Equal(TimeSpan.FromSeconds(5), shorter.CallTimeout);
         // The generated client times nothing of its own, so no timer of its races the HttpClient's.
@@ -250,6 +251,9 @@ public class ClientSpecs
             ["CreateSigningSession"] = (client, id) => Task.Run(() => client.CreateSigningSession(id, "session-1", null)),
             ["CreateEnvelopeFromTemplate"] = (client, id) =>
                 client.CreateEnvelopeFromTemplateAsync(id, "template-1", null, Cancel),
+            ["GetSigningRequest"] = (client, id) => client.GetSigningRequestAsync(id, Cancel),
+            ["SignSigningRequest"] = (client, id) => client.SignSigningRequestAsync(id, "sign-1", null, Cancel),
+            ["DeleteWebhook"] = (client, id) => client.DeleteWebhookAsync(id, Cancel),
         };
 
     // An empty id asks the route above the call's, as GET /envelopes/ asks for the list, and

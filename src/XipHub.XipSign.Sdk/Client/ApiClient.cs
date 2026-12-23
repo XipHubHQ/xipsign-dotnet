@@ -89,6 +89,12 @@ namespace XipHub.XipSign.Sdk.Client
         /// <returns>Object representation of the JSON string.</returns>
         internal async Task<object> Deserialize(HttpResponseMessage response, Type type)
         {
+            if (type == typeof(object))
+            {
+                return response.StatusCode == System.Net.HttpStatusCode.NoContent
+                    ? (object)null
+                    : throw new ApiException((int)response.StatusCode, XipHub.XipSign.Sdk.Messages.AnswerUnreadable);
+            }
             IList<string> headers = new List<string>();
             // process response headers, e.g. Access-Control-Allow-Methods
             foreach (var responseHeader in response.Headers)

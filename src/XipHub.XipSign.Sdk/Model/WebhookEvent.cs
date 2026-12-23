@@ -30,7 +30,8 @@ namespace XipHub.XipSign.Sdk.Model
         {
             this.AdditionalProperties = new Dictionary<string, object>();
         }
-        public WebhookEvent(string id = default, string type = default, string apiVersion = default, DateTimeOffset createdAt = default, Envelope data = default)
+        /// <param name="recipientId">The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out..</param>
+        public WebhookEvent(string id = default, string type = default, string apiVersion = default, DateTimeOffset createdAt = default, Envelope data = default, string recipientId = default)
         {
             // to ensure "id" is required (not null)
             if (id == null)
@@ -57,6 +58,7 @@ namespace XipHub.XipSign.Sdk.Model
                 throw new ArgumentNullException("data is a required property for WebhookEvent and cannot be null");
             }
             this.Data = data;
+            this.RecipientId = recipientId;
             this.AdditionalProperties = new Dictionary<string, object>();
         }
 
@@ -80,6 +82,14 @@ namespace XipHub.XipSign.Sdk.Model
         [JsonProperty(Required = Required.Always)]
         public Envelope Data { get; set; }
 
+        /// <summary>
+        /// The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out.
+        /// </summary>
+        /// <value>The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out.</value>
+        [DataMember(Name = "recipient_id", EmitDefaultValue = false)]
+        [JsonProperty(Required = Required.DisallowNull, DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public string RecipientId { get; set; }
+
         [JsonExtensionData]
         public IDictionary<string, object> AdditionalProperties { get; set; }
 
@@ -92,6 +102,7 @@ namespace XipHub.XipSign.Sdk.Model
             sb.Append("  ApiVersion: ").Append(ApiVersion).Append("\n");
             sb.Append("  CreatedAt: ").Append(CreatedAt).Append("\n");
             sb.Append("  Data: ").Append(Data).Append("\n");
+            sb.Append("  RecipientId: ").Append(RecipientId).Append("\n");
             sb.Append("  AdditionalProperties: ").Append(AdditionalProperties).Append("\n");
             sb.Append("}\n");
             return sb.ToString();

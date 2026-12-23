@@ -202,6 +202,14 @@ function flush(decl, name, i, j, k, m, n, c, tag, text, rest, kept, indent, pnam
         rest = trim(rest)
         if (rest == "") { cut(i, j, "signature"); i = j + 1; continue }
         if (norm(rest) == norm(pname)) { cut(i, j, "name"); i = j + 1; continue }
+        # An argument the document describes keeps the description alone.
+        indent = block[i]
+        sub(/\/\/\/.*$/, "", indent)
+        swap[i] = indent "/// <param name=\"" pname "\">" rest "</param>"
+        for (k = i + 1; k <= j; k++) keep[k] = 0
+        count["signature"]++
+        i = j + 1
+        continue
       }
       if (norm(text) == norm(pname)) { cut(i, j, "name"); i = j + 1; continue }
     }

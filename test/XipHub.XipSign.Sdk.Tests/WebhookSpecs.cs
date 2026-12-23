@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using Xunit;
+using XipHub.XipSign.Sdk.Model;
 
 namespace XipHub.XipSign.Sdk.Tests;
 
@@ -14,7 +15,8 @@ namespace XipHub.XipSign.Sdk.Tests;
 // other SDKs are held to, read as they are: each is taken, answering its event, or refused for its
 // reason. The client's own VerifyWebhook checks against now, with the tolerance given or Standard
 // Webhooks' five minutes, and reads the event as an answer is read, each value only of its member's
-// kind and no list's item null.
+// kind and no list's item null. An event names the recipient whose turn it tells of, and none where
+// it tells of no one's, and one with a role or a status added later is taken.
 public class WebhookSpecs
 {
     // The document's example of the event a completed envelope posts.
@@ -167,6 +169,81 @@ public class WebhookSpecs
         };
 
         Assert.Equal("envelope.completed", XipSignClient.VerifyWebhook(Body, headers, secret).Type);
+    }
+
+    [Fact]
+    public void AnEventNamesTheRecipientWhoseTurnItTellsOfAndOtherwiseNone()
+    {
+        var naming = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (name, example) in Contract.Load().WebhookExamples)
+        {
+            var recipient = (string)Contract.Parsed(example)["data"]["recipient_id"];
+
+            Assert.Equal(recipient, Taken(example).RecipientId);
+            if (recipient != null)
+            {
+                naming.Add(name);
+            }
+        }
+        Assert.Equal(new[] { "recipient.approved", "recipient.handed_off", "recipient.signed" }, naming.ToArray());
+
+        var given = RecipientSigned(data => { });
+        var later = (JObject)Contract.Parsed(given);
+        later["type"] = "recipient.viewed";
+
+        Assert.Equal("recipient.viewed", Taken(later.ToString()).Type);
+        Assert.Equal(Taken(given).RecipientId, Taken(later.ToString()).RecipientId);
+    }
+
+    // The recipient's id is the one member of an event the check refuses it for nowhere: an event
+    // that is XipSign's is taken, and answers no recipient where it names none.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1")]
+    [InlineData("null")]
+    public void AnEventIsTakenWhateverItsDataHoldsAsARecipient(string held)
+    {
+        var body = RecipientSigned(data =>
+        {
+            data.Remove("recipient_id");
+            if (held != null)
+            {
+                data["recipient_id"] = Contract.Parsed(held);
+            }
+        });
+
+        var read = Taken(body);
+
+        Assert.Equal("recipient.signed", read.Type);
+        Assert.Null(read.RecipientId);
+    }
+
+    [Fact]
+    public void AnEventWithARoleAndAStatusAddedLaterIsTaken()
+    {
+        var parsed = (JObject)Contract.Parsed(Body);
+        parsed["data"]["recipients"][0]["role"] = "witness";
+        parsed["data"]["recipients"][0]["status"] = "delegated";
+
+        var recipient = Taken(parsed.ToString()).Data.Recipients[0];
+
+        Assert.Equal("witness", recipient.Role);
+        Assert.Equal("delegated", recipient.Status);
+    }
+
+    // An event of XipSign's as the check takes it, signed now.
+    private static WebhookEvent Taken(string body)
+    {
+        var secret = Secret();
+        return XipSignClient.VerifyWebhook(body, SignedNow(secret, body), secret);
+    }
+
+    // The example of recipient.signed, its data changed.
+    private static string RecipientSigned(Action<JObject> change)
+    {
+        var example = (JObject)Contract.Parsed(Contract.Load().WebhookExamples["recipient.signed"]);
+        change((JObject)example["data"]);
+        return example.ToString();
     }
 
     // The reason a case names, as webhooks.json writes it: secret_invalid is SecretInvalid.

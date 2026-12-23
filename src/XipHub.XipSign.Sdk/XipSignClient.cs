@@ -12,27 +12,30 @@ using ClientSettings = XipHub.XipSign.Sdk.Client.Configuration;
 namespace XipHub.XipSign.Sdk
 {
     /// <summary>
-    /// Calls XipSign's API. Each request to the API carries the key as <c>Authorization</c>, and
-    /// <c>Xip-Version</c> with the version of the API the SDK is generated from. A call that makes
-    /// something takes the caller's <c>Idempotency-Key</c>; the client makes up none.
+    /// Calls XipSign's API. Each request to the API carries your API key, or a connected app's
+    /// access token, as <c>Authorization</c>, and <c>Xip-Version</c> with the version of the API the
+    /// SDK is generated from. A call that makes something takes the caller's
+    /// <c>Idempotency-Key</c>; the client makes up none.
     /// </summary>
     public sealed class XipSignClient : XipSignApi, IDisposable
     {
         private readonly HttpClient sending;
 
-        /// <summary>Makes a client from your API key.</summary>
-        /// <param name="apiKey">Your API key.</param>
-        /// <param name="baseUrl">
-        /// Where the API answers: https://api.xipsign.com unless you name another. Your key is sent
-        /// to that address alone, over https, or over http on this machine.
+        /// <summary>Makes a client from your API key, or from a connected app's access token.</summary>
+        /// <param name="apiKey">
+        /// Your API key, or the access token of an app a person connected to their organization.
         /// </param>
-        /// <param name="timeout">How long a call waits for its answer: 90 seconds unless you say.</param>
+        /// <param name="baseUrl">
+        /// Where the API answers: https://api.xipsign.com unless you name another. Your key or token
+        /// is sent to that address alone, over https, or over http on this machine.
+        /// </param>
+        /// <param name="timeout">How long a call waits for its answer: 120 seconds unless you say.</param>
         /// <param name="configure">
         /// Sets your proxy or certificates on the handler that sends each call. No redirect is
         /// followed, and over http no proxy is used.
         /// </param>
         /// <exception cref="ArgumentException">
-        /// No key a request can carry is given, or the base URL is not https.
+        /// No key or token a request can carry is given, or the base URL is not https.
         /// </exception>
         public XipSignClient(
             string apiKey,

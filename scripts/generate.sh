@@ -4,9 +4,11 @@
 # openapi-generator.yaml and templates/, and this script holds an answer it can't read to one error,
 # reads and writes JSON by the client's settings alone, each value only from JSON of its own kind,
 # sends each call once, with no retry policy, leaves an untyped time the string it came as, keeps
-# the reader's own error out of what a call throws, keeps an address that is its own credential out
-# of what a model prints, sends a field's value only where it is given, has a call refuse an id that
-# would make its path another route's, reads a required member of an answer as present and a member
+# the reader's own error out of what a call throws, keeps an address that is its own credential, and
+# a new webhook's secret, out of what a model prints, takes a 204 alone for a call that answers
+# nothing, writes FilledKinds.cs from the kinds of filled values, sends a field's value or tick only
+# where it is given, has a call refuse an id that would make its path another route's, reads a required member
+# of an answer as present and a member
 # or a list's item as null only where the document lets it be (scripts/answers.jq,
 # scripts/required.awk), cuts the generator's other checks of what the API answers itself
 # (scripts/checks.awk), has Multimap say what it doesn't support, has the generated client's
@@ -167,6 +169,22 @@ replace "$sources/Client/Configuration.cs" \
 '                return Refusals.Thrown(methodName, response);' \
   "keep a refusal and nothing of any other answer"
 
+# A call that answers nothing is answered by a 204 alone (scripts/sdk-document.jq): the generator
+# would read its empty body as an answer it can't read, and take any other success, as a gateway's
+# own page answers, for done. Such a call's answer is an object, which no other call's is.
+replace "$sources/Client/ApiClient.cs" \
+'        internal async Task<object> Deserialize(HttpResponseMessage response, Type type)
+        {' \
+'        internal async Task<object> Deserialize(HttpResponseMessage response, Type type)
+        {
+            if (type == typeof(object))
+            {
+                return response.StatusCode == System.Net.HttpStatusCode.NoContent
+                    ? (object)null
+                    : throw new ApiException((int)response.StatusCode, XipHub.XipSign.Sdk.Messages.AnswerUnreadable);
+            }' \
+  "take a 204 alone for a call that answers nothing"
+
 # The server, which the document gives no description, is listed with none, where the generator
 # writes words of its own.
 replace "$sources/Client/Configuration.cs" \
@@ -175,23 +193,27 @@ replace "$sources/Client/Configuration.cs" \
 "                        {\"url\", \"$origin\"}," \
   "list the server with no description"
 
-# An address an answer holds that reads or opens what it names with no key is its own credential:
-# printing the model writes it as *, and JSON keeps it whole.
-for address in SealedCopyDownload:Url SigningSession:EmbedUrl DraftCreated:PrepareUrl; do
+# An address an answer holds that reads or opens what it names with no key is its own credential, and
+# so is a new webhook's secret: printing the model writes it as *, and JSON keeps it whole.
+for address in SealedCopyDownload:Url SigningSession:EmbedUrl DraftCreated:PrepareUrl SigningRequestDocumentsInnerLink:Url \
+  WebhookCreated:Secret; do
   model=${address%%:*}
   member=${address#*:}
   replace "$sources/Model/$model.cs" \
 "            sb.Append(\"  $member: \").Append($member).Append(\"\\n\");" \
 "            sb.Append(\"  $member: \").Append($member == null ? null : \"*\").Append(\"\\n\");" \
-    "keep $model's address from being printed"
+    "keep $model's $member from being printed"
 done
 
 # A field's value is sent only where it is given: four kinds of field take none, and no kind takes
-# null, where the generator writes a member of any type as null when it isn't set.
-replace "$sources/Model/CreateEnvelopeFieldsInner.cs" \
-'        [DataMember(Name = "value", EmitDefaultValue = true)]' \
-'        [DataMember(Name = "value", EmitDefaultValue = false)]' \
-  "send a field's value only where it is given"
+# null, where the generator writes a member of any type as null when it isn't set. So is a tick a
+# signer fills in: a field that takes a text takes no tick.
+for member in CreateEnvelopeFieldsInner:value SignSigningRequestFieldsInner:checked; do
+  replace "$sources/Model/${member%:*}.cs" \
+"        [DataMember(Name = \"${member#*:}\", EmitDefaultValue = true)]" \
+"        [DataMember(Name = \"${member#*:}\", EmitDefaultValue = false)]" \
+    "send a field's ${member#*:} only where it is given"
+done
 
 # The generator's own checks of a required parameter go, since the API answers each itself, but an
 # id's: an id whose path segment is empty, "." or ".." asks another route, so the call refuses it as
@@ -362,6 +384,39 @@ if grep -r -n -E '&(#[0-9]+|#x[0-9A-Fa-f]+|quot|apos);' src ||
   echo "openapi-generator wrote an HTML entity a reader would see: see how to write it back." >&2
   exit 1
 fi
+
+# Each kind of value a signing request shows as filled in, with its members, as the mark
+# scripts/sdk-document.jq leaves holds them, which FilledValues.cs reads by.
+if ! kinds=$(jq -er '.components.schemas.SigningRequest.properties.filled.items.properties.value."x-xipsign-kinds"
+    | select(length > 0) | .[] | "            { \"\(.kind)\", new[] { \([.members[] | "\"\(.)\""] | join(", ")) } },"' "$work/openapi.json"); then
+  echo "scripts/sdk-document.jq marked no kind of filled value: see how to read one." >&2
+  exit 1
+fi
+# FilledValues.cs reads each of these members: a filled value of another is looked at first.
+if ! jq -e '.components.schemas.SigningRequest.properties.filled.items.properties.value.properties
+    | keys == ["checked", "day", "kind", "mark_sha256", "name", "signer", "text"]' "$work/openapi.json" > /dev/null; then
+  echo "openapi.json's filled values hold other members: see how FilledValues.cs reads each." >&2
+  exit 1
+fi
+cat > "$sources/FilledKinds.cs" <<EOF
+// Written by scripts/generate.sh from the kinds of openapi.json's filled values.
+
+using System;
+using System.Collections.Generic;
+
+namespace XipHub.XipSign.Sdk
+{
+    // Each kind of value a signing request shows as filled in, and the members it holds beside its
+    // kind.
+    internal static class FilledKinds
+    {
+        internal static readonly Dictionary<string, string[]> Members = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+$kinds
+        };
+    }
+}
+EOF
 
 cat > "$sources/ApiVersion.cs" <<EOF
 // Written by scripts/generate.sh from openapi.json's info.version and server.

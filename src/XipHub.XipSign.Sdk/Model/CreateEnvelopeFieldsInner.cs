@@ -30,7 +30,7 @@ namespace XipHub.XipSign.Sdk.Model
         {
             this.AdditionalProperties = new Dictionary<string, object>();
         }
-        public CreateEnvelopeFieldsInner(string kind = default, long recipient = default, long document = default, long page = default, long x = default, long y = default, long width = default, long height = default, Object value = default)
+        public CreateEnvelopeFieldsInner(string kind = default, long recipient = default, long document = default, long page = default, long x = default, long y = default, long width = default, long height = default, CreateEnvelopeFieldsInnerShownWhen shownWhen = default, Object value = default, string label = default)
         {
             // to ensure "kind" is required (not null)
             if (kind == null)
@@ -45,7 +45,9 @@ namespace XipHub.XipSign.Sdk.Model
             this.Y = y;
             this.Width = width;
             this.Height = height;
+            this.ShownWhen = shownWhen;
             this.Value = value;
+            this.Label = label;
             this.AdditionalProperties = new Dictionary<string, object>();
         }
 
@@ -73,8 +75,14 @@ namespace XipHub.XipSign.Sdk.Model
         [DataMember(Name = "height", IsRequired = true, EmitDefaultValue = true)]
         public long Height { get; set; }
 
+        [DataMember(Name = "shown_when", EmitDefaultValue = false)]
+        public CreateEnvelopeFieldsInnerShownWhen ShownWhen { get; set; }
+
         [DataMember(Name = "value", EmitDefaultValue = false)]
         public Object Value { get; set; }
+
+        [DataMember(Name = "label", EmitDefaultValue = false)]
+        public string Label { get; set; }
 
         [JsonExtensionData]
         public IDictionary<string, object> AdditionalProperties { get; set; }
@@ -91,7 +99,9 @@ namespace XipHub.XipSign.Sdk.Model
             sb.Append("  Y: ").Append(Y).Append("\n");
             sb.Append("  Width: ").Append(Width).Append("\n");
             sb.Append("  Height: ").Append(Height).Append("\n");
+            sb.Append("  ShownWhen: ").Append(ShownWhen).Append("\n");
             sb.Append("  Value: ").Append(Value).Append("\n");
+            sb.Append("  Label: ").Append(Label).Append("\n");
             sb.Append("  AdditionalProperties: ").Append(AdditionalProperties).Append("\n");
             sb.Append("}\n");
             return sb.ToString();

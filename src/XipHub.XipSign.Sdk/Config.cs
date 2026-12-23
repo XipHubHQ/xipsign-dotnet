@@ -7,7 +7,7 @@ namespace XipHub.XipSign.Sdk
     internal static class Config
     {
         // How long a call waits for its answer, unless the client is given its own.
-        internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(90);
+        internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
 
         // How far a webhook's webhook-timestamp may be from now, either way, for VerifyWebhook to take
         // it, unless it is given its own: Standard Webhooks' five minutes.
