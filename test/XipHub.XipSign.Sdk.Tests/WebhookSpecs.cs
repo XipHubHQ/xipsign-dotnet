@@ -231,6 +231,19 @@ public class WebhookSpecs
         Assert.Equal("delegated", recipient.Status);
     }
 
+    [Fact]
+    public void AnEventWithAnErrorCodeAddedLaterIsTaken()
+    {
+        var parsed = (JObject)Contract.Parsed(Body);
+        parsed["data"]["seal_failure"] = new JObject
+        {
+            ["code"] = "seal_moved",
+            ["failed_at"] = "2026-12-10T21:12:16.000Z",
+        };
+
+        Assert.Equal("seal_moved", Taken(parsed.ToString()).Data.SealFailure.Code);
+    }
+
     // An event of XipSign's as the check takes it, signed now.
     private static WebhookEvent Taken(string body)
     {

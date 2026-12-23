@@ -54,7 +54,7 @@ def operations(f): .paths |= map_values(map_values(if type == "object" then f el
 # what VerifyWebhook answers. An event of an envelope is WebhookEvent as it is. An event of a
 # recipient's turn differs in its type, which is a string in every event read, and in its data,
 # which is the envelope with recipient_id, the recipient whose turn it tells of. The envelope is read
-# as Envelope, which holds no member beyond its own, so the event itself holds recipient_id, which
+# as Envelope, which names no member beyond its own, so the event itself holds recipient_id, which
 # Webhooks.VerifyAt reads from the data. Every event's data is the envelope as Envelope has it,
 # member for member, so the event names Envelope there: an event's envelope and a call's are one
 # type. The step refuses a webhook whose body is neither of the two.
@@ -78,7 +78,7 @@ def operations(f): .paths |= map_values(map_values(if type == "object" then f el
 | .components.schemas.WebhookEvent.properties.data = {"$ref": "#/components/schemas/Envelope"}
 | .components.schemas.WebhookEvent.properties.recipient_id = {
     type: "string",
-    description: "The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out."
+    description: "The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. The event's data holds it too, among its AdditionalProperties."
   }
 
 # Every answer is JSON or, where a call goes through with nothing to answer, a 204 and no success
@@ -183,6 +183,7 @@ def operations(f): .paths |= map_values(map_values(if type == "object" then f el
     or [$shapes[] | select(.type != "object" or .additionalProperties != false or (.required | sort) != (.properties | keys)
         or .properties.kind != {"type": "string", "const": .properties.kind.const} or (.properties.kind.const | type) != "string")] != []
     or ([$shapes[].properties.kind.const] | unique | length) != ($shapes | length)
+    or ([$shapes[].properties[] | select((.type | type) != "string" or .type == "null" or has("anyOf") or has("oneOf"))] != [])
     or ([$shapes[].properties | del(.kind) | to_entries[]] | group_by(.key) | any(map(.value) | unique | length > 1))
     or ([$shapes[] | .properties.kind.const, (.properties | keys[]) | select(test("^[a-z][a-z0-9_]*$") | not)] != [])
   then error("openapi.json's filled values aren't kinds, each with members of its own, none that may be null, named in a to z, 0 to 9 and _: see how the SDK should read them before generating it")
@@ -242,8 +243,9 @@ def operations(f): .paths |= map_values(map_values(if type == "object" then f el
     then .description as $text | .anyOf[0] += {description: $text} | del(.description)
     else . end)
 
-# A model that takes members beyond its own would carry them in a dictionary of its own in C#: an
-# unknown member is read and dropped instead.
+# A model that types the members it takes beyond its own would carry them in a dictionary of that
+# type in C#: an unknown member is read into the model's AdditionalProperties instead, as in every
+# model.
 | .components.schemas |= walk(
     if type == "object" and has("properties") and (.additionalProperties? | type) == "object" then del(.additionalProperties) else . end)
 

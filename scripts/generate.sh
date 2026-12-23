@@ -206,14 +206,26 @@ for address in SealedCopyDownload:Url SigningSession:EmbedUrl DraftCreated:Prepa
 done
 
 # A field's value is sent only where it is given: four kinds of field take none, and no kind takes
-# null, where the generator writes a member of any type as null when it isn't set. So is a tick a
-# signer fills in: a field that takes a text takes no tick.
-for member in CreateEnvelopeFieldsInner:value SignSigningRequestFieldsInner:checked; do
+# null, where the generator writes a member of any type as null when it isn't set. So are a text and
+# a tick a signer fills in: a field that takes a text takes no tick, and one that takes a tick no
+# text.
+for member in CreateEnvelopeFieldsInner:value SignSigningRequestFieldsInner:text \
+    SignSigningRequestFieldsInner:checked; do
   replace "$sources/Model/${member%:*}.cs" \
 "        [DataMember(Name = \"${member#*:}\", EmitDefaultValue = true)]" \
 "        [DataMember(Name = \"${member#*:}\", EmitDefaultValue = false)]" \
     "send a field's ${member#*:} only where it is given"
 done
+
+# The generator writes a signing request's time zone as VarTimeZone, for .NET's type of that name,
+# which a property may share. It takes no mapping there, so the name is put back.
+zoned=$sources/Model/SignSigningRequest.cs
+if ! grep -q -F 'public string VarTimeZone {' "$zoned"; then
+  echo "openapi-generator named a signing request's time zone another way: see whether it still needs renaming." >&2
+  exit 1
+fi
+sed -e 's/VarTimeZone/TimeZone/g' -e 's/varTimeZone/timeZone/g' "$zoned" > "$work/zoned"
+cat "$work/zoned" > "$zoned"
 
 # The generator's own checks of a required parameter go, since the API answers each itself, but an
 # id's: an id whose path segment is empty, "." or ".." asks another route, so the call refuses it as

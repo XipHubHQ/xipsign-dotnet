@@ -6,7 +6,7 @@ namespace XipHub.XipSign.Sdk
     {
         // The client's, where it is given no key a request can carry.
         internal const string ApiKeyMissing =
-            "XipSign needs your API key or access token: new XipSignClient(apiKey). Make an API key at "
+            "XipSign needs your API key or access token: new XipSignClient(apiKey). Make a key at "
             + Config.ApiKeysUrl + ".";
 
         // The client's, where its base URL is neither https nor http on this machine: the key would

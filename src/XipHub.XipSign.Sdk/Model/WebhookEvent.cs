@@ -30,7 +30,7 @@ namespace XipHub.XipSign.Sdk.Model
         {
             this.AdditionalProperties = new Dictionary<string, object>();
         }
-        /// <param name="recipientId">The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out..</param>
+        /// <param name="recipientId">The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. The event's data holds it too, among its AdditionalProperties.</param>
         public WebhookEvent(string id = default, string type = default, string apiVersion = default, DateTimeOffset createdAt = default, Envelope data = default, string recipientId = default)
         {
             // to ensure "id" is required (not null)
@@ -83,9 +83,9 @@ namespace XipHub.XipSign.Sdk.Model
         public Envelope Data { get; set; }
 
         /// <summary>
-        /// The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out.
+        /// The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. The event's data holds it too, among its AdditionalProperties.
         /// </summary>
-        /// <value>The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out.</value>
+        /// <value>The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. The event's data holds it too, among its AdditionalProperties.</value>
         [DataMember(Name = "recipient_id", EmitDefaultValue = false)]
         [JsonProperty(Required = Required.DisallowNull, DefaultValueHandling = DefaultValueHandling.Ignore)]
         public string RecipientId { get; set; }

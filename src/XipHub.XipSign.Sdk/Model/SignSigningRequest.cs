@@ -25,10 +25,10 @@ namespace XipHub.XipSign.Sdk.Model
     [DataContract(Name = "SignSigningRequest")]
     public partial class SignSigningRequest
     {
-        public SignSigningRequest(List<SignSigningRequestFieldsInner> fields = default, string varTimeZone = default, string instruction = default, string reference = default)
+        public SignSigningRequest(List<SignSigningRequestFieldsInner> fields = default, string timeZone = default, string instruction = default, string reference = default)
         {
             this.Fields = fields;
-            this.VarTimeZone = varTimeZone;
+            this.TimeZone = timeZone;
             this.Instruction = instruction;
             this.Reference = reference;
             this.AdditionalProperties = new Dictionary<string, object>();
@@ -38,7 +38,7 @@ namespace XipHub.XipSign.Sdk.Model
         public List<SignSigningRequestFieldsInner> Fields { get; set; }
 
         [DataMember(Name = "time_zone", EmitDefaultValue = false)]
-        public string VarTimeZone { get; set; }
+        public string TimeZone { get; set; }
 
         [DataMember(Name = "instruction", EmitDefaultValue = false)]
         public string Instruction { get; set; }
@@ -54,7 +54,7 @@ namespace XipHub.XipSign.Sdk.Model
             StringBuilder sb = new StringBuilder();
             sb.Append("class SignSigningRequest {\n");
             sb.Append("  Fields: ").Append(Fields).Append("\n");
-            sb.Append("  VarTimeZone: ").Append(VarTimeZone).Append("\n");
+            sb.Append("  TimeZone: ").Append(TimeZone).Append("\n");
             sb.Append("  Instruction: ").Append(Instruction).Append("\n");
             sb.Append("  Reference: ").Append(Reference).Append("\n");
             sb.Append("  AdditionalProperties: ").Append(AdditionalProperties).Append("\n");

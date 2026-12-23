@@ -46,7 +46,7 @@ namespace XipHub.XipSign.Sdk.Model
         [DataMember(Name = "field", IsRequired = true, EmitDefaultValue = true)]
         public string Field { get; set; }
 
-        [DataMember(Name = "text", EmitDefaultValue = true)]
+        [DataMember(Name = "text", EmitDefaultValue = false)]
         public string Text { get; set; }
 
         [DataMember(Name = "checked", EmitDefaultValue = false)]

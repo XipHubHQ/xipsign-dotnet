@@ -195,7 +195,7 @@ public class ConnectedAppSpecs
     public async Task ASigningRequestCanBeSignedOnTheSignersWordsInPlaceOfAReference()
     {
         var request = new SignSigningRequest(
-            varTimeZone: "America/New_York", instruction: "Sign the closing agreement.");
+            timeZone: "America/New_York", instruction: "Sign the closing agreement.");
         var standIn = new StandIn(200, Contract.Load().Example("signSigningRequest"));
 
         await Connected(standIn).SignSigningRequestAsync(Id, "sign-2", request, Cancel);
@@ -225,6 +225,20 @@ public class ConnectedAppSpecs
         Assert.Contains("  Url: *\n", link.ToString());
         Assert.DoesNotContain(webhook.Secret, webhook.ToString());
         Assert.Contains("  Secret: *\n", webhook.ToString());
+    }
+
+    [Fact]
+    public async Task AnEventTypeAddedLaterIsReadInAnAnswer()
+    {
+        var subscribed = ContractSpecs.Body<CreateWebhook>(Contract.Load().Operations
+            .Find(operation => operation.Id == "createWebhook").RequestExample);
+        var body = Example("createWebhook");
+        body["events"] = new JArray("recipient.viewed");
+
+        var webhook = await Connected(new StandIn(201, body.ToString()))
+            .CreateWebhookAsync("webhook-1", subscribed, Cancel);
+
+        Assert.Equal("recipient.viewed", Assert.Single(webhook.Events));
     }
 
     // The API answers 204, so a 200, as a gateway's own page answers, deleted nothing that the SDK
