@@ -241,6 +241,19 @@ public class ConnectedAppSpecs
         Assert.Equal("recipient.viewed", Assert.Single(webhook.Events));
     }
 
+    [Fact]
+    public async Task AFieldKindAddedLaterIsReadInASigningRequest()
+    {
+        var body = Example("getSigningRequest");
+        body["fields"][0]["kind"] = "dropdown";
+        body["filled"][0]["kind"] = "dropdown";
+
+        var request = await Connected(new StandIn(200, body.ToString())).GetSigningRequestAsync(Id, Cancel);
+
+        Assert.Equal("dropdown", request.Fields[0].Kind);
+        Assert.Equal("dropdown", request.Filled[0].Kind);
+    }
+
     // The API answers 204, so a 200, as a gateway's own page answers, deleted nothing that the SDK
     // can tell of.
     [Fact]
