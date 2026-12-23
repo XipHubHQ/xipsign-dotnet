@@ -194,7 +194,8 @@ replace "$sources/Client/Configuration.cs" \
   "list the server with no description"
 
 # An address an answer holds that reads or opens what it names with no key is its own credential, and
-# so is a new webhook's secret: printing the model writes it as *, and JSON keeps it whole.
+# so is a new webhook's secret: printing the model writes it as *, and JSON keeps it whole. A log
+# that takes an object apart reads its members, which nothing here can stop: the comments say so.
 for address in SealedCopyDownload:Url SigningSession:EmbedUrl DraftCreated:PrepareUrl SigningRequestDocumentsInnerLink:Url \
   WebhookCreated:Secret; do
   model=${address%%:*}
@@ -203,7 +204,24 @@ for address in SealedCopyDownload:Url SigningSession:EmbedUrl DraftCreated:Prepa
 "            sb.Append(\"  $member: \").Append($member).Append(\"\\n\");" \
 "            sb.Append(\"  $member: \").Append($member == null ? null : \"*\").Append(\"\\n\");" \
     "keep $model's $member from being printed"
+  replace "$sources/Model/$model.cs" \
+'        public override string ToString()' \
+"        /// <summary>
+        /// The model as text, with $member written as *. A log that takes the object apart, as
+        /// Serilog's {@...} does, reads every property and writes $member whole.
+        /// </summary>
+        public override string ToString()" \
+    "say what printing $model's $member doesn't reach"
 done
+
+replace "$sources/Client/ApiResponse.cs" \
+'        public string RawContent { get; }' \
+"        /// <summary>
+        /// The answer's body as it came. It may hold a secret or a link that opens a document, which
+        /// a log that takes this object apart writes whole.
+        /// </summary>
+        public string RawContent { get; }" \
+  "say what an answer's body may hold"
 
 # A field's value is sent only where it is given: four kinds of field take none, and no kind takes
 # null, where the generator writes a member of any type as null when it isn't set. So are a text and
