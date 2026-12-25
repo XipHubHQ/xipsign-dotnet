@@ -270,6 +270,76 @@ public class ClientSpecs
         Assert.Empty(standIn.Requests);
     }
 
+    // The seven calls that take an Idempotency-Key, by their names, each as it is called and as it is
+    // awaited.
+    private static readonly Dictionary<string, Func<XipSignClient, string, Task>> KeyCall =
+        new Dictionary<string, Func<XipSignClient, string, Task>>
+        {
+            ["CreateDraft"] = (client, key) => Task.Run(() => client.CreateDraft(key, null)),
+            ["CreateDraftAsync"] = (client, key) => client.CreateDraftAsync(key, null, Cancel),
+            ["CreateEnvelope"] = (client, key) => Task.Run(() => client.CreateEnvelope(key, null)),
+            ["CreateEnvelopeAsync"] = (client, key) => client.CreateEnvelopeAsync(key, null, Cancel),
+            ["CreateEnvelopeFromTemplate"] = (client, key) =>
+                Task.Run(() => client.CreateEnvelopeFromTemplate(Id, key, null)),
+            ["CreateEnvelopeFromTemplateAsync"] = (client, key) =>
+                client.CreateEnvelopeFromTemplateAsync(Id, key, null, Cancel),
+            ["CreateSigningSession"] = (client, key) => Task.Run(() => client.CreateSigningSession(Id, key, null)),
+            ["CreateSigningSessionAsync"] = (client, key) => client.CreateSigningSessionAsync(Id, key, null, Cancel),
+            ["CreateWebhook"] = (client, key) => Task.Run(() => client.CreateWebhook(key, null)),
+            ["CreateWebhookAsync"] = (client, key) => client.CreateWebhookAsync(key, null, Cancel),
+            ["SignSigningRequest"] = (client, key) => Task.Run(() => client.SignSigningRequest(Id, key, null)),
+            ["SignSigningRequestAsync"] = (client, key) => client.SignSigningRequestAsync(Id, key, null, Cancel),
+            ["VoidEnvelope"] = (client, key) => Task.Run(() => client.VoidEnvelope(Id, key)),
+            ["VoidEnvelopeAsync"] = (client, key) => client.VoidEnvelopeAsync(Id, key, Cancel),
+        };
+
+    // Each of those calls with each kind of key it refuses: a line break inside it, one at its end,
+    // a character past ASCII, a tab, and the one character past the tilde.
+    public static TheoryData<string, string> UnsendableKeys()
+    {
+        var calls = new TheoryData<string, string>();
+        foreach (var name in KeyCall.Keys)
+        {
+            foreach (var key in new[]
+            {
+                "order-17\r\nX-Added: 1", "order-17\n", "commande-d\u00e9j\u00e0", "order\t17", "order-17\u007f",
+            })
+            {
+                calls.Add(name, key);
+            }
+        }
+        return calls;
+    }
+
+    // The words are the whole message, so it holds nothing of the key.
+    [Theory]
+    [MemberData(nameof(UnsendableKeys))]
+    public async Task AKeyThatIsNotPrintableAsciiIsRefusedAndNothingIsSent(string name, string key)
+    {
+        var standIn = new StandIn(200, EnvelopeBody);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => KeyCall[name](standIn.Client(), key));
+
+        Assert.Equal(
+            string.Format(CultureInfo.InvariantCulture, Messages.HeaderUnsendable, "Idempotency-Key"),
+            refused.Message);
+        Assert.Empty(standIn.Requests);
+    }
+
+    // The space and the tilde are the first and the last character a key may hold, and a key in
+    // quotes is sent with its quotes.
+    [Theory]
+    [InlineData("\"order 17\"")]
+    [InlineData("order-17 ~")]
+    public async Task AKeyOfPrintableAsciiIsSentAsItIs(string key)
+    {
+        var standIn = new StandIn(401, Refusal);
+
+        await Assert.ThrowsAsync<ApiException>(() => standIn.Client().VoidEnvelopeAsync(Id, key, Cancel));
+
+        Assert.Equal(key, Assert.Single(Assert.Single(standIn.Requests).Values("Idempotency-Key")));
+    }
+
     [Fact]
     public async Task ARefusalIsReadInTheApisWords()
     {

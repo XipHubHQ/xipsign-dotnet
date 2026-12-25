@@ -336,6 +336,7 @@ namespace XipHub.XipSign.Sdk.Client
                 {
                     foreach (var value in headerParam.Value)
                     {
+                        XipHub.XipSign.Sdk.HeaderValues.Check(headerParam.Key, value);
                         request.Headers.TryAddWithoutValidation(headerParam.Key, value);
                     }
                 }

@@ -7,8 +7,8 @@
 # the reader's own error out of what a call throws, keeps an address that is its own credential, and
 # a new webhook's secret, out of what a model prints, takes a 204 alone for a call that answers
 # nothing, writes FilledKinds.cs from the kinds of filled values, sends a field's value or tick only
-# where it is given, has a call refuse an id that would make its path another route's, reads a required member
-# of an answer as present and a member
+# where it is given, has a call refuse an id that would make its path another route's and a header's
+# value that isn't printable ASCII, reads a required member of an answer as present and a member
 # or a list's item as null only where the document lets it be (scripts/answers.jq,
 # scripts/required.awk), cuts the generator's other checks of what the API answers itself
 # (scripts/checks.awk), has Multimap say what it doesn't support, has the generated client's
@@ -110,6 +110,14 @@ replace "$sources/Client/ApiClient.cs" \
             }
             return answer ?? throw new ApiException((int)response.StatusCode, XipHub.XipSign.Sdk.Messages.AnswerUnreadable);' \
   "hold an unreadable answer to one error"
+
+# A header's value a call fills, such as an Idempotency-Key, is printable ASCII, or the call is
+# refused before its request is made (HeaderValues): TryAddWithoutValidation keeps a line break.
+replace "$sources/Client/ApiClient.cs" \
+'                        request.Headers.TryAddWithoutValidation(headerParam.Key, value);' \
+'                        XipHub.XipSign.Sdk.HeaderValues.Check(headerParam.Key, value);
+                        request.Headers.TryAddWithoutValidation(headerParam.Key, value);' \
+  "refuse a header's value that isn't printable ASCII"
 
 # A body is written by the client's settings alone (Json.Write), as its answer is read.
 replace "$sources/Client/ApiClient.cs" \

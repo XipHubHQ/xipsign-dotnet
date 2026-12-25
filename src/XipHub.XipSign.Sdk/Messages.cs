@@ -20,6 +20,10 @@ namespace XipHub.XipSign.Sdk
         // route's: {0} is the call's name, as GetEnvelope.
         internal const string IdMissing = "{0} needs an id.";
 
+        // A call's, where a header's value holds anything but printable ASCII, a space included:
+        // {0} is the header's name.
+        internal const string HeaderUnsendable = "{0} needs printable ASCII, with no line break in it.";
+
         // WebhookVerificationException's, where a request isn't one XipSign signed with your secret.
         internal const string WebhookUnverified = "XipSign couldn't verify this webhook. Don't act on it.";
     }
