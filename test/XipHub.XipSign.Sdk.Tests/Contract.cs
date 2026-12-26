@@ -66,8 +66,12 @@ internal sealed class Contract
     public SortedDictionary<string, string> WebhookExamples { get; } =
         new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-    /// <summary>The operations the SDK offers: each one an org's API key can call, by the document's security.</summary>
-    public IEnumerable<Operation> Offered() => Operations.Where(operation => operation.TakesKey);
+    /// <summary>
+    /// The operations the SDK offers: each one an org's API key or a connected app's access token can
+    /// call, by the document's security.
+    /// </summary>
+    public IEnumerable<Operation> Offered() =>
+        Operations.Where(operation => operation.TakesKey || operation.TakesToken);
 
     /// <summary>The example the document gives of an operation's answer.</summary>
     public string Example(string operationId) =>
@@ -467,6 +471,7 @@ internal sealed class Contract
         };
         var security = (JArray)(entry["security"] ?? raw["security"]) ?? new JArray();
         operation.TakesKey = security.Count == 1 && ((JObject)security[0]).ContainsKey("bearerAuth");
+        operation.TakesToken = security.Count == 1 && ((JObject)security[0]).ContainsKey("appToken");
         foreach (var owner in new[] { item, entry })
         {
             foreach (var value in (JArray)owner["parameters"] ?? new JArray())
@@ -589,6 +594,9 @@ internal sealed class Contract
 
         /// <summary>Whether an org's API key is what it takes.</summary>
         public bool TakesKey { get; set; }
+
+        /// <summary>Whether a connected app's access token is what it takes.</summary>
+        public bool TakesToken { get; set; }
 
         internal List<JObject> Parameters { get; } = new List<JObject>();
 

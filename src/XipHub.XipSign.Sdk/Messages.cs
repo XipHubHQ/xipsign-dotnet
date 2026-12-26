@@ -6,7 +6,8 @@ namespace XipHub.XipSign.Sdk
     {
         // The client's, where it is given no key a request can carry.
         internal const string ApiKeyMissing =
-            "XipSign needs your API key: new XipSignClient(apiKey). Make one at " + Config.ApiKeysUrl + ".";
+            "XipSign needs your API key or access token: new XipSignClient(apiKey). Make a key at "
+            + Config.ApiKeysUrl + ".";
 
         // The client's, where its base URL is neither https nor http on this machine: the key would
         // go in the clear.
@@ -18,6 +19,10 @@ namespace XipHub.XipSign.Sdk
         // A call's, where its id is missing, empty, "." or "..", which would make its path another
         // route's: {0} is the call's name, as GetEnvelope.
         internal const string IdMissing = "{0} needs an id.";
+
+        // A call's, where a header's value holds anything but printable ASCII, a space included:
+        // {0} is the header's name.
+        internal const string HeaderUnsendable = "{0} needs printable ASCII, with no line break in it.";
 
         // WebhookVerificationException's, where a request isn't one XipSign signed with your secret.
         internal const string WebhookUnverified = "XipSign couldn't verify this webhook. Don't act on it.";

@@ -87,6 +87,10 @@ namespace XipHub.XipSign.Sdk.Model
         [JsonExtensionData]
         public IDictionary<string, object> AdditionalProperties { get; set; }
 
+        /// <summary>
+        /// The model as text, with EmbedUrl written as *. A log that takes the object apart, as
+        /// Serilog's {@...} does, reads every property and writes EmbedUrl whole.
+        /// </summary>
         public override string ToString()
         {
             StringBuilder sb = new StringBuilder();

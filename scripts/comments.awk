@@ -197,11 +197,30 @@ function flush(decl, name, i, j, k, m, n, c, tag, text, rest, kept, indent, pnam
         i = j + 1
         continue
       }
+      # An optional argument's description is followed by the generator's own full stop: one stays.
+      if (text ~ /[.][.]$/) {
+        indent = block[i]
+        sub(/\/\/\/.*$/, "", indent)
+        sub(/[.]$/, "", text)
+        swap[i] = indent "/// <param name=\"" pname "\">" text "</param>"
+        for (k = i + 1; k <= j; k++) keep[k] = 0
+        count["signature"]++
+        i = j + 1
+        continue
+      }
       rest = text
       if (sub(/ ?\((required|optional[^)]*|default to [^)]*)\)\.?$/, "", rest)) {
         rest = trim(rest)
         if (rest == "") { cut(i, j, "signature"); i = j + 1; continue }
         if (norm(rest) == norm(pname)) { cut(i, j, "name"); i = j + 1; continue }
+        # An argument the document describes keeps the description alone.
+        indent = block[i]
+        sub(/\/\/\/.*$/, "", indent)
+        swap[i] = indent "/// <param name=\"" pname "\">" rest "</param>"
+        for (k = i + 1; k <= j; k++) keep[k] = 0
+        count["signature"]++
+        i = j + 1
+        continue
       }
       if (norm(text) == norm(pname)) { cut(i, j, "name"); i = j + 1; continue }
     }

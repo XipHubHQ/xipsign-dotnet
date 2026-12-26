@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using XipHub.XipSign.Sdk.Model;
 
 namespace XipHub.XipSign.Sdk
@@ -77,7 +78,16 @@ namespace XipHub.XipSign.Sdk
             {
                 throw new WebhookVerificationException(WebhookVerificationReason.BodyInvalid);
             }
+            read.RecipientId = RecipientOf(body);
             return read;
+        }
+
+        // The recipient an event of a recipient's turn names in its data, or null where the data
+        // names none: the event is taken whatever its data holds there.
+        private static string RecipientOf(string body)
+        {
+            var recipient = Json.Read<JObject>(body)?["data"]?["recipient_id"];
+            return recipient != null && recipient.Type == JTokenType.String ? (string)recipient : null;
         }
 
         // How far apart two counts of seconds are, either way. Neither is below 0, so neither the

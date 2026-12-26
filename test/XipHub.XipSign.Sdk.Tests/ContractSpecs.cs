@@ -17,8 +17,8 @@ using XipHub.XipSign.Sdk.Model;
 namespace XipHub.XipSign.Sdk.Tests;
 
 // Each of the SDK's calls sends the request the API's document asks for: its method and path on the
-// document's server, the key as a bearer token, the version, and every parameter and body as the
-// document's schemas take them. The calls are typed by the SDK, so they compile only as the
+// document's server, the key or access token as a bearer token, the version, and every parameter and
+// body as the document's schemas take them. The calls are typed by the SDK, so they compile only as the
 // generated code allows, and each request they send is read against the document itself. The
 // stand-in answers each with the document's own example, which the SDK reads.
 public class ContractSpecs
@@ -61,6 +61,15 @@ public class ContractSpecs
             ["searchEnvelopes"] = (client, example) =>
                 client.SearchEnvelopesAsync(Body<SearchEnvelopes>(example), Cancel),
             ["voidEnvelope"] = (client, example) => client.VoidEnvelopeAsync(Id, "void-1", Cancel),
+            ["getConnection"] = (client, example) => client.GetConnectionAsync(Cancel),
+            ["listSigningRequests"] = (client, example) =>
+                client.ListSigningRequestsAsync("cursor", limit: 20, cancellationToken: Cancel),
+            ["getSigningRequest"] = (client, example) => client.GetSigningRequestAsync(Id, Cancel),
+            ["signSigningRequest"] = (client, example) =>
+                client.SignSigningRequestAsync(Id, "sign-1", Body<SignSigningRequest>(example), Cancel),
+            ["createWebhook"] = (client, example) =>
+                client.CreateWebhookAsync("webhook-1", Body<CreateWebhook>(example), Cancel),
+            ["deleteWebhook"] = (client, example) => client.DeleteWebhookAsync(Id, Cancel),
         };
 
     [Fact]
@@ -97,11 +106,12 @@ public class ContractSpecs
         foreach (var operation in document.Offered())
         {
             var standIn = new StandIn(operation.Success, operation.Example);
+            var credential = operation.TakesKey ? StandIn.Key : StandIn.Token;
 
-            await Calls[operation.Id](standIn.Client(), operation.RequestExample);
+            await Calls[operation.Id](standIn.Client(credential: credential), operation.RequestExample);
 
             var sent = Assert.Single(standIn.Requests);
-            Assert.Equal(new[] { "Bearer " + StandIn.Key }, sent.Values("Authorization"));
+            Assert.Equal(new[] { "Bearer " + credential }, sent.Values("Authorization"));
             var (id, refused) = document.ReadRequest(sent, ApiVersion.Value);
             Assert.Equal(operation.Id, id);
             Assert.Empty(refused);
@@ -114,16 +124,30 @@ public class ContractSpecs
     [InlineData("envelope.declined")]
     [InlineData("envelope.expired")]
     [InlineData("envelope.voided")]
+    [InlineData("recipient.approved")]
+    [InlineData("recipient.handed_off")]
+    [InlineData("recipient.signed")]
     public void EachBodyTheWebhooksPostIsAnEventTheSdkReads(string name)
     {
         var document = Contract.Load();
         Assert.Equal(
-            new[] { "envelope.completed", "envelope.declined", "envelope.expired", "envelope.voided" },
+            new[]
+            {
+                "envelope.completed",
+                "envelope.declined",
+                "envelope.expired",
+                "envelope.voided",
+                "recipient.approved",
+                "recipient.handed_off",
+                "recipient.signed",
+            },
             document.Webhooks.Keys);
         var example = document.WebhookExamples[name];
 
-        var body = Body<WebhookEvent>(example);
-        var written = Contract.Parsed(JsonConvert.SerializeObject(body, Settings));
+        // A recipient's event names its recipient in its data, which the check reads.
+        var secret = WebhookSpecs.Secret();
+        var body = XipSignClient.VerifyWebhook(example, WebhookSpecs.SignedNow(secret, example), secret);
+        var written = InItsData(Contract.Parsed(JsonConvert.SerializeObject(body, Settings)));
 
         Assert.Empty(document.Check(document.Webhooks[name], AsInstants(written, Contract.Parsed(example)), name));
         Assert.Equal(name, body.Type);
@@ -173,6 +197,19 @@ public class ContractSpecs
         var refused = Contract.Load().Check(Contract.Parsed("{\"multipleOf\":2}"), Contract.Parsed("4"), "value");
 
         Assert.Equal(new[] { "value: the contract reads no multipleOf, which its schema gives" }, refused);
+    }
+
+    // An event answers the recipient whose turn it tells of itself, where the wire holds them in its
+    // data, so what is written is put back where the wire has it.
+    private static JToken InItsData(JToken written)
+    {
+        var members = (JObject)written;
+        if (members.TryGetValue("recipient_id", out var recipient))
+        {
+            members.Remove("recipient_id");
+            members["data"]["recipient_id"] = recipient;
+        }
+        return members;
     }
 
     private static List<string> Sorted(IEnumerable<string> names) =>

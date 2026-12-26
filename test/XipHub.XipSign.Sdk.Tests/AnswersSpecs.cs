@@ -15,7 +15,8 @@ namespace XipHub.XipSign.Sdk.Tests;
 // a value is read only from JSON of its member's kind, a time only in RFC 3339's form, an answer that
 // has gained a member or a value is still read, a field's value is sent only where it is given, an
 // address that is its own credential isn't printed, and an answer that can't be read is quoted by no
-// error.
+// error. A recipient's roles and a host's address are sent and read, with fields shown only once a
+// box is checked, and a role, a status or an error code added later is read as it came.
 public class AnswersSpecs
 {
     private const string Id = ContractSpecs.Id;
@@ -79,7 +80,8 @@ public class AnswersSpecs
     {
         var document = Contract.Load();
         var nulled = 0;
-        foreach (var operation in document.Offered())
+        // A 204 has no body to change.
+        foreach (var operation in document.Offered().Where(operation => operation.Success != 204))
         {
             var body = Contract.Parsed(operation.Example);
             nulled += document.NullEachNullable(document.AnswerSchema(operation, operation.Success), body);
@@ -330,6 +332,91 @@ public class AnswersSpecs
         Assert.Null(thrown.InnerException);
     }
 
+    [Fact]
+    public async Task TheNewRolesAndFieldsAreSentAsTheDocumentTakesThem()
+    {
+        const string host = "maya@example.com";
+        var example = Contract.Load().Operations
+            .Single(operation => operation.Id == "createEnvelope").RequestExample;
+        var envelope = ContractSpecs.Body<CreateEnvelope>(example);
+        var first = envelope.Recipients.Count;
+        envelope.Recipients.Add(
+            new CreateEnvelopeRecipientsInner("Sam Okafor", "sam.okafor@example.com", role: "approver"));
+        envelope.Recipients.Add(
+            new CreateEnvelopeRecipientsInner("Lee Chen", "lee.chen@example.com", hostEmail: host));
+        var attachment = Field("attachment", null);
+        attachment.Label = "Proof of funds";
+        attachment.ShownWhen = new CreateEnvelopeFieldsInnerShownWhen(2, true);
+        envelope.Fields = new List<CreateEnvelopeFieldsInner>
+        {
+            Field("signature", null),
+            Field("checkbox", null),
+            attachment,
+        };
+        var templated = new CreateEnvelopeFromTemplate(
+            envelope.Title,
+            new List<CreateEnvelopeFromTemplateRecipientsInner>
+            {
+                new CreateEnvelopeFromTemplateRecipientsInner("Lee Chen", "lee.chen@example.com", host),
+            },
+            envelope.ExpiresAt);
+        var standIn = Answering("createEnvelope", Example("createEnvelope"));
+
+        await standIn.Client().CreateEnvelopeAsync("create-1", envelope, Cancel);
+        await standIn.Client().CreateEnvelopeFromTemplateAsync(Id, "template-1", templated, Cancel);
+
+        var created = Contract.Parsed(standIn.Requests[0].Body);
+        Assert.Equal("approver", (string)created["recipients"][first]["role"]);
+        Assert.Equal(host, (string)created["recipients"][first + 1]["host_email"]);
+        var sent = created["fields"][2];
+        Assert.Equal("attachment", (string)sent["kind"]);
+        Assert.Equal("Proof of funds", (string)sent["label"]);
+        Assert.True(JToken.DeepEquals(Contract.Parsed("{\"field\":2,\"checked\":true}"), sent["shown_when"]));
+        Assert.Equal(host, (string)Contract.Parsed(standIn.Requests[1].Body)["recipients"][0]["host_email"]);
+        Assert.Empty(Contract.Load().ReadRequest(standIn.Requests[0], ApiVersion.Value).Refused);
+    }
+
+    [Fact]
+    public async Task AnApproverAHostAndAHandOffAreRead()
+    {
+        var body = Example("getEnvelope");
+        var recipient = (JObject)body["recipients"][0];
+        recipient["role"] = "approver";
+        recipient["status"] = "handed_off";
+        recipient["host_email"] = "maya@example.com";
+        recipient["approved_at"] = At;
+        recipient["handed_off_at"] = At;
+        recipient["handed_off_to"] = Id;
+
+        var read = (await Read(body)).Recipients[0];
+
+        var at = new DateTimeOffset(2026, 12, 10, 21, 12, 16, TimeSpan.Zero);
+        Assert.Equal("approver", read.Role);
+        Assert.Equal("handed_off", read.Status);
+        Assert.Equal("maya@example.com", read.HostEmail);
+        Assert.Equal(at, read.ApprovedAt);
+        Assert.Equal(at, read.HandedOffAt);
+        Assert.Equal(Id, read.HandedOffTo);
+    }
+
+    [Fact]
+    public async Task ARoleARecipientsStatusAndAnErrorCodeAddedLaterAreRead()
+    {
+        var body = Example("getEnvelope");
+        body["recipients"][0]["role"] = "witness";
+        body["recipients"][0]["status"] = "delegated";
+        var refusal = "{\"error\":{\"code\":\"recipient_moved\",\"message\":\"stand-in\","
+            + "\"request_id\":\"" + Id + "\"}}";
+
+        var read = (await Read(body)).Recipients[0];
+        var thrown = await Assert.ThrowsAsync<ApiException>(
+            () => new StandIn(409, refusal).Client().GetEnvelopeAsync(Id, Cancel));
+
+        Assert.Equal("witness", read.Role);
+        Assert.Equal("delegated", read.Status);
+        Assert.Equal("recipient_moved", thrown.Refusal().Code);
+    }
+
     private static CreateEnvelopeFieldsInner Field(string kind, object value) =>
-        new CreateEnvelopeFieldsInner(kind, 1, 1, 1, 72, 640, 216, 48, value);
+        new CreateEnvelopeFieldsInner(kind, 1, 1, 1, 72, 640, 216, 48, value: value);
 }

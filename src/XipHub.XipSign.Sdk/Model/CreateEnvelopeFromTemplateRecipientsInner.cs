@@ -30,7 +30,7 @@ namespace XipHub.XipSign.Sdk.Model
         {
             this.AdditionalProperties = new Dictionary<string, object>();
         }
-        public CreateEnvelopeFromTemplateRecipientsInner(string name = default, string email = default)
+        public CreateEnvelopeFromTemplateRecipientsInner(string name = default, string email = default, string hostEmail = default)
         {
             // to ensure "name" is required (not null)
             if (name == null)
@@ -44,6 +44,7 @@ namespace XipHub.XipSign.Sdk.Model
                 throw new ArgumentNullException("email is a required property for CreateEnvelopeFromTemplateRecipientsInner and cannot be null");
             }
             this.Email = email;
+            this.HostEmail = hostEmail;
             this.AdditionalProperties = new Dictionary<string, object>();
         }
 
@@ -52,6 +53,9 @@ namespace XipHub.XipSign.Sdk.Model
 
         [DataMember(Name = "email", IsRequired = true, EmitDefaultValue = true)]
         public string Email { get; set; }
+
+        [DataMember(Name = "host_email", EmitDefaultValue = false)]
+        public string HostEmail { get; set; }
 
         [JsonExtensionData]
         public IDictionary<string, object> AdditionalProperties { get; set; }
@@ -62,6 +66,7 @@ namespace XipHub.XipSign.Sdk.Model
             sb.Append("class CreateEnvelopeFromTemplateRecipientsInner {\n");
             sb.Append("  Name: ").Append(Name).Append("\n");
             sb.Append("  Email: ").Append(Email).Append("\n");
+            sb.Append("  HostEmail: ").Append(HostEmail).Append("\n");
             sb.Append("  AdditionalProperties: ").Append(AdditionalProperties).Append("\n");
             sb.Append("}\n");
             return sb.ToString();

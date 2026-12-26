@@ -99,6 +99,10 @@ namespace XipHub.XipSign.Sdk.Client
             get { return Data; }
         }
 
+        /// <summary>
+        /// The answer's body as it came. It may hold a secret or a link that opens a document, which
+        /// a log that takes this object apart writes whole.
+        /// </summary>
         public string RawContent { get; }
 
         #endregion Properties

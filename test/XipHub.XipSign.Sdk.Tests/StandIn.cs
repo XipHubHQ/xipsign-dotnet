@@ -62,6 +62,9 @@ internal sealed class StandIn : HttpMessageHandler
     // A test key's form, its secret made of one letter so that no scan takes it for a real one.
     internal const string Key = "xipsign_key_test_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+    // A connected app's access token for the specs, made of one letter for the same reason.
+    internal const string Token = "stand-in-tttttttttttttttttttttttttttttttttttttttt";
+
     private readonly Answer[] answers;
     private readonly List<Sent> requests = new List<Sent>();
 
@@ -86,9 +89,9 @@ internal sealed class StandIn : HttpMessageHandler
         }
     }
 
-    /// <summary>A client whose every request comes here.</summary>
-    public XipSignClient Client(string baseUrl = null, TimeSpan? timeout = null) =>
-        new XipSignClient(Key, baseUrl, timeout, this);
+    /// <summary>A client whose every request comes here, holding the key or what is given.</summary>
+    public XipSignClient Client(string baseUrl = null, TimeSpan? timeout = null, string credential = Key) =>
+        new XipSignClient(credential, baseUrl, timeout, this);
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)

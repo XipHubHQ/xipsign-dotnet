@@ -13,8 +13,9 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hoo
 
 sh scripts/generate.sh
 
-# What the generator writes, by the list it wrote now and the one the commit holds: a generated file
-# that differs from the commit, is new to it or is gone from it fails the gate.
+# What the generator writes, by the list it wrote now and the one the commit holds, and what
+# scripts/generate.sh writes itself, ApiVersion.cs and FilledKinds.cs: a generated file that differs
+# from the commit, is new to it or is gone from it fails the gate.
 generated=$({
   cat .openapi-generator/FILES
   git show HEAD:./.openapi-generator/FILES 2>/dev/null || true
@@ -22,7 +23,7 @@ generated=$({
 # $generated is split into its paths on purpose, one pathspec each, none of which holds a space.
 # shellcheck disable=SC2086
 changed=$(git status --porcelain --untracked-files=all -- \
-  src/XipHub.XipSign.Sdk/ApiVersion.cs .openapi-generator $generated)
+  src/XipHub.XipSign.Sdk/ApiVersion.cs src/XipHub.XipSign.Sdk/FilledKinds.cs .openapi-generator $generated)
 if [ -n "$changed" ]; then
   echo "The SDK differs from what openapi.json generates: run scripts/generate.sh and commit it." >&2
   echo "$changed" >&2
